@@ -1,4 +1,4 @@
-.whale{--ink:#17122b;--vi:#a18af6;--mint:#8dfbe0;color-scheme:light;position:relative;height:100vh;height:100svh;overflow:hidden;background:var(--vi);color:var(--ink);font:500 14px/1.7 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;font-feature-settings:"palt";-webkit-font-smoothing:antialiased}
+.whale{--ink:#17122b;--vi:#7c68da;--mint:#8dfbe0;color-scheme:light;position:relative;height:100vh;height:100svh;overflow:hidden;background:#a18af6;color:var(--ink);font:500 14px/1.7 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;font-feature-settings:"palt";-webkit-font-smoothing:antialiased}
 .whale *{box-sizing:border-box}.whale [hidden]{display:none!important}
 .whale canvas{position:absolute;inset:0;z-index:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}.whale canvas:active{cursor:grabbing}
 .whale h1{position:absolute;left:clamp(18px,4vw,56px);bottom:calc(clamp(20px,4vh,40px) + env(safe-area-inset-bottom));margin:0;font-weight:900;font-size:clamp(17px,max(min(5.9vw,24px),4.4vw),62px);line-height:1.2;white-space:nowrap;pointer-events:none}
@@ -16,3 +16,8 @@
 .whale .meter{margin:4px 0 0;line-height:1.5;font-variant-numeric:tabular-nums;white-space:pre}
 .whale .fail{position:absolute;left:0;right:0;top:40%;margin:0;text-align:center;font-weight:700}
 .whale :focus-visible{outline:3px solid #fff;outline-offset:2px}
+.whale h1,.whale .gear{transition:opacity 1.2s}.whale.opening h1,.whale.opening .gear{opacity:0;pointer-events:none}
+@media (max-aspect-ratio:4/5){.whale::after{content:"";position:absolute;inset:auto 0 0;height:max(150px,22%);background:linear-gradient(transparent,var(--vi) 90%);opacity:.85;pointer-events:none}.whale h1,.whale .gear,.whale .panel{z-index:1}}
+.whale.deep{--vi:#1c1246}.whale.deep h1,.whale.deep .gear{color:#f3efff}.whale.deep .panel{background:#2b2065}
+.whale::after{transition:opacity 2.5s}.whale.opening::after{opacity:0!important}
+.whale.deep{box-shadow:0 100vh 0 #1c1246;transition:box-shadow 2.5s}.whale.deep.opening{box-shadow:0 100vh 0 #a18af6}
