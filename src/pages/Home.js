@@ -1,7 +1,14 @@
 import '../whale/whale.css'
 import { mount } from '../whale/main.js'
 
-// 魚の群れが集まってクジラになるホーム。返り値は片付ける関数
+// 魚の群れが集まってクジラになるホーム。スクロールするとカメラが寄る。返り値は片付ける関数
 export function homePage() {
-  return mount(document.getElementById('app'))
+  const page = document.documentElement
+  page.classList.add('whale-home')
+  const end = mount(document.getElementById('app'))
+  return () => {
+    end()
+    page.classList.remove('whale-home')
+    window.scrollTo(0, 0)
+  }
 }
