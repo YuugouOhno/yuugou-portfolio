@@ -1,8 +1,8 @@
 import * as S from './sim.js';
-const MAX = 100000, PTS = 56;
+const MAX = 100000, ROOM = Math.ceil(MAX / 512) * 512;
 const still = matchMedia('(prefers-reduced-motion:reduce)').matches, phone = Math.min(screen.width, screen.height) < 600;
 const COL = { bg: '#a18af6', ink: '#17122b', mid: '#5a45b8', pale: '#f3efff', hero: '#8dfbe0' };
-const LEVEL = [80000, 60000, 42000, 28000, 18000, 12000, 7000];                                  // 自動で軽くする段。魚の数
+const LEVEL = [85000, 62000, 43000, 29000, 19000, 13000, 7500];                                  // 自動で軽くする段。泳ぎ手の数(8割ほどが魚になる)
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
 function start(canvas) {
@@ -12,18 +12,32 @@ function start(canvas) {
   const prog = (v, f, out) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); if (out) gl.transformFeedbackVaryings(p, out, gl.SEPARATE_ATTRIBS); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return { p, u: new Proxy({}, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) }) }; };
   const sim = prog(S.SIM_VS, S.NOFS, ['oP', 'oV']), grid = prog(S.GRID_VS, S.GRID_FS), cnt = prog(S.CNT_VS, S.CNT_FS), draw = prog(S.DRAW_VS, S.DRAW_FS), dust = prog(S.DUST_VS, S.DRAW_FS);
-  const f = S.seedFish(MAX), buf = (d, u) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, u); return b; };
+  const f = S.seedFish(ROOM), buf = (d, u) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, u); return b; };
   const P = [buf(f.P, gl.DYNAMIC_COPY), buf(f.P, gl.DYNAMIC_COPY)], V = [buf(f.V, gl.DYNAMIC_COPY), buf(f.V, gl.DYNAMIC_COPY)], Sd = buf(f.S, gl.STATIC_DRAW);
   const vao = list => { const a = gl.createVertexArray(); gl.bindVertexArray(a); for (const [l, b, d] of list) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(l, d); } gl.bindVertexArray(null); return a; };
   const step = [0, 1].map(i => vao([[0, P[i], 0], [1, V[i], 0], [2, Sd, 0]])), empty = gl.createVertexArray();
-  const models = {}; const model = n => models[n] ??= (b => [0, 1].map(i => vao([[3, b, 0], [0, P[i], 1], [1, V[i], 1], [2, Sd, 1]])))(buf(S.fishPoints(n), gl.STATIC_DRAW));
+  const role = S.shoal(ROOM), Rb = buf(role.R, gl.DYNAMIC_DRAW), back = buf(S.CHUNK * 32, gl.STREAM_READ), got = new Float32Array(S.CHUNK * 8), packs = vao([[0, Rb, 1]]);
   gl.bindBuffer(gl.ARRAY_BUFFER, null);
   const tf = [0, 1].map(i => { const t = gl.createTransformFeedback(); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, t); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, P[i]); gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 1, V[i]); return t; }); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null); gl.bindBuffer(gl.TRANSFORM_FEEDBACK_BUFFER, null);
   const target = (w, h, fl) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, w, h); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, fl], [gl.TEXTURE_MAG_FILTER, fl], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const b = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, b); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('framebuffer'); return { t, b, w, h }; };
   const G = S.G, g = target(G.nx * G.cols, G.ny * G.rows, gl.LINEAR), c = target(20, 4, gl.NEAREST);
+  const sheet = (w, h, d) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); if (d) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.FLOAT, d); return t; };
+  const tp = sheet(512, ROOM / 512), tv = sheet(512, ROOM / 512), tm = sheet(1024, 1, S.fishModels()); let fence = null, from = 0, seat = 0, then = 0, gap = 0, turn = 0;
+  // 描く時に好きな泳ぎ手を読めるよう、計算の結果をテクスチャへ写す(GPUの中だけ)
+  const copy = () => { [[tp, P], [tv, V]].forEach(([t, b], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, b[a]); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, Math.ceil(st.n / 512), gl.RGBA, gl.FLOAT, 0); }); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); };
+  // 一部の泳ぎ手の位置を待たずに読み戻し、近くどうしで分裂と合体をさせる
+  const remake = () => { if (seat !== st.n) { seat = st.n; st.packs = role.fit(seat); gl.bindBuffer(gl.ARRAY_BUFFER, Rb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, role.R); gl.bindBuffer(gl.ARRAY_BUFFER, null); if (fence) { gl.deleteSync(fence); fence = null; } turn = 0; }
+    const c = Math.min(S.CHUNK, st.n); st.fish = role.fish;
+    if (fence) { if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return; gl.deleteSync(fence); fence = null; gl.bindBuffer(gl.COPY_READ_BUFFER, back); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, got, 0, c * 8); gl.bindBuffer(gl.COPY_READ_BUFFER, null);
+      turn = 3; gap = Math.min(t - then, .6); then = t; }
+    if (turn) { role.mix(got, from, c, t, gap, st.remake, turn--); if (turn) return;                 // 大きさごとに1コマずつ分けて、引っかかりを防ぐ
+      gl.bindBuffer(gl.ARRAY_BUFFER, Rb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, role.R, 0, st.packs * 4); gl.bindBuffer(gl.ARRAY_BUFFER, null); return; }
+    if (frame % 15 || !st.remake || t < 2) return; from = Math.floor(Math.random() * (st.n - c + 1)); gl.bindBuffer(gl.COPY_WRITE_BUFFER, back);
+    [P[a], V[a]].forEach((b, i) => { gl.bindBuffer(gl.COPY_READ_BUFFER, b); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, from * 16, i * c * 16, c * 16); });
+    gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); };
   const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-  let a = 0, t = 0, frame = 0, q = null; const st = { n: 8000, size: 1, vary: 1, flow: 1, to: 1, ease: 5, peek: 0, cruise: .8, gpu: 0, travel: 0 };
+  let a = 0, t = 0, frame = 0, q = null; const st = { n: 8000, size: 1, flow: 1, to: 1, ease: 5, remake: 1, packs: 0, fish: 0, cruise: .8, gpu: 0, travel: 0 };
   st.step = (dt, hold, cam, ray, push) => {
     t += dt; st.t = t; st.flow += Math.max(-dt / st.ease, Math.min(dt / st.ease, st.to - st.flow)); st.cruise = .56 + .24 * st.flow * st.flow * (3 - 2 * st.flow); st.travel += dt * st.cruise * .9; const few = Math.min(st.n, S.SAMPLE); // 密度は一部の魚だけで測る
     gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.clearColor(0, 0, 0, 0); gl.bindVertexArray(step[a]);
@@ -33,15 +47,15 @@ function start(canvas) {
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, g.t); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, c.t); gl.uniform1i(u.grid, 0); gl.uniform1i(u.cnt, 1);
     gl.uniform1f(u.time, t); gl.uniform1f(u.dt, dt); gl.uniform1f(u.hold, hold); gl.uniform1f(u.rho0, few / 8000 * 13); gl.uniform4fv(u.want, S.PARTS); gl.uniform1fv(u.cdf, S.CDF); gl.uniform3fv(u.ro, cam.eye); gl.uniform3fv(u.rd, ray); gl.uniform1f(u.push, push); gl.uniform1f(u.flow, st.flow);
     gl.enable(gl.RASTERIZER_DISCARD); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, tf[1 - a]); gl.beginTransformFeedback(gl.POINTS); gl.drawArrays(gl.POINTS, 0, st.n); gl.endTransformFeedback(); gl.bindTransformFeedback(gl.TRANSFORM_FEEDBACK, null); gl.disable(gl.RASTERIZER_DISCARD);
-    gl.bindVertexArray(null); a = 1 - a;
+    gl.bindVertexArray(null); a = 1 - a; remake();
   };
   st.paint = cam => {
+    copy();
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(...rgb(COL.bg), 1); gl.enable(gl.DEPTH_TEST); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     for (const pr of [dust, draw]) { const u = pr.u; gl.useProgram(pr.p); gl.uniformMatrix4fv(u.VP, false, cam.VP); gl.uniform3fv(u.eye, cam.eye); gl.uniform2fv(u.fog, cam.fog); gl.uniform1f(u.time, t); gl.uniform1f(u.px, cam.px * (pr === draw ? .053 : 1));
       for (const k in COL) gl.uniform3fv(u[k], rgb(COL[k]));
       if (pr === dust) { gl.uniform1f(u.travel, st.travel); gl.bindVertexArray(empty); gl.drawArrays(gl.POINTS, 0, 1100); }
-      else { gl.uniform1f(u.cruise, st.cruise); gl.uniform1f(u.peek, st.peek * st.flow); gl.uniform1f(u.sz, S.fishSize(st.n) * st.size); gl.uniform1f(u.vary, st.vary); gl.uniform1i(u.heroes, 6); const big = Math.round(st.n * S.BIG), mid = Math.round(st.n * S.MID); gl.uniform1i(u.bigs, big); gl.uniform1i(u.mids, mid); gl.uniform3f(u.dot3, Math.sqrt(80 / S.TINY), Math.sqrt(80 / PTS), .6 * Math.sqrt(80 / PTS));
-        gl.bindVertexArray(model(PTS + S.MORE)[a]); gl.drawArraysInstanced(gl.POINTS, 0, S.TINY, st.n); gl.drawArraysInstanced(gl.POINTS, S.TINY, PTS - S.TINY, mid); gl.drawArraysInstanced(gl.POINTS, PTS, S.MORE, big); st.dots = st.n * S.TINY + mid * (PTS - S.TINY) + big * S.MORE; } }
+      else { gl.uniform1f(u.cruise, st.cruise); gl.uniform1i(u.tp, 0); gl.uniform1i(u.tv, 1); gl.uniform1i(u.tm, 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tm); gl.uniform1f(u.sz, S.fishSize(st.n) * st.size); gl.bindVertexArray(packs); gl.drawArraysInstanced(gl.POINTS, 0, S.TINY, st.packs); st.dots = st.packs * S.TINY; } }
     gl.bindVertexArray(null);
   };
   st.timed = fn => { if (!tq || q) { fn(); if (q && gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { if (!gl.getParameter(tq.GPU_DISJOINT_EXT)) { const m = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; st.gpu = st.gpu ? st.gpu * .9 + m * .1 : m; } gl.deleteQuery(q); q = null; } return; }
@@ -56,7 +70,8 @@ const VIEW = `<main class="whale">
   <section class="panel" id="panel" aria-label="群れの調整" hidden>
     <div class="hold"><label for="hold">クジラの形を保つ度合い <output id="hv">85</output></label><input id="hold" type="range" min="0" max="100" value="85"></div>
     <div class="hold"><label for="size">魚の大きさ <output id="sv">100</output></label><input id="size" type="range" min="50" max="180" value="100"></div>
-    <div class="cks"><label class="ck"><input id="auto" type="checkbox" checked>自動で揺らがせる</label><label class="ck"><input id="vary" type="checkbox" checked>大小を混ぜる</label></div>
+    <div class="hold"><label for="remake">魚の分裂と合体 <output id="rv">100</output></label><input id="remake" type="range" min="0" max="400" value="100"></div>
+    <div class="cks"><label class="ck"><input id="auto" type="checkbox" checked>自動で揺らがせる</label></div>
     <fieldset><legend>魚の数</legend><div class="seg" id="num"></div></fieldset>
     <p class="meter" id="meter" aria-live="off">計測中</p>
   </section>
@@ -68,15 +83,16 @@ const VIEW = `<main class="whale">
 export function mount(root) {
   root.innerHTML = VIEW; const $ = s => root.querySelector(s), canvas = $('canvas');
   let w; try { w = start(canvas); } catch (e) { console.warn('whale', e); $('.fail').hidden = false; $('.gear').hidden = true; return () => { root.innerHTML = ''; }; }
-  let level = phone ? 5 : 0, fixed = 0, hold = .85, auto = true, yaw = 0, pit = 0, drag = null, mouse = [9, 9], push = 0, seen = true, last = 0, avg = 16.7, slow = 0, dead = false;
+  const top = phone ? 5 : 0; let level = top, fast = 0, ups = 0, fixed = 0, hold = .85, auto = true, yaw = 0, pit = 0, drag = null, mouse = [9, 9], push = 0, seen = true, last = 0, avg = 16.7, slow = 0, dead = false;
   const setN = () => { w.n = fixed || LEVEL[level]; root.querySelectorAll('#num button').forEach(b => b.setAttribute('aria-pressed', +b.value === fixed)); };
-  [[0, '自動'], [20000, '2万'], [50000, '5万'], [100000, '10万']].forEach(([v, t]) => { const b = document.createElement('button'); b.type = 'button'; b.value = v; b.textContent = t; b.onclick = () => { fixed = v; setN(); }; $('#num').append(b); }); setN();
+  [[0, '自動'], [27000, '2万'], [68000, '5万'], [100000, '7万']].forEach(([v, t]) => { const b = document.createElement('button'); b.type = 'button'; b.value = v; b.textContent = t; b.onclick = () => { fixed = v; setN(); }; $('#num').append(b); }); setN();
   const sl = $('#hold'), show = v => { $('#hv').textContent = Math.round(v * 100); };
   sl.oninput = () => { auto = false; $('#auto').checked = false; hold = sl.value / 100; show(hold); };
-  $('#size').oninput = e => { w.size = e.target.value / 100; $('#sv').textContent = e.target.value; }; $('#vary').onchange = e => { w.vary = +e.target.checked; };
+  $('#size').oninput = e => { w.size = e.target.value / 100; $('#sv').textContent = e.target.value; };
   // 9〜21秒ごとに不規則に、もう一方の泳ぎ方へ5秒かけて移る
   let turn = 9 + Math.random() * 5;
   const wander = () => { if (w.t > turn) { w.to = 1 - w.to; turn = w.t + 9 + Math.random() * 12; } };
+  $('#remake').oninput = e => { w.remake = e.target.value / 100; $('#rv').textContent = e.target.value; };
   $('#auto').onchange = e => { auto = e.target.checked; };
   const gear = $('.gear'), panel = $('.panel'), open = v => { panel.hidden = !v; gear.setAttribute('aria-expanded', v); };
   gear.onclick = () => open(panel.hidden);
@@ -96,8 +112,10 @@ export function mount(root) {
   let tick = 0, raf = 0; const loop = now => { if (dead) return; raf = requestAnimationFrame(loop); if (!seen) { last = now; return; } const raw = now - last; last = now; size();
     const dt = still ? 0 : Math.min(raw, 40) / 1000; if (raw < 200) avg = avg * .95 + raw * .05; w.timed(() => one(dt));
     // 重い時は自動で魚を減らす
-    slow = avg > 19 ? slow + 1 : 0; if (!fixed && slow > 70 && level < LEVEL.length - 1) { level++; slow = 0; avg = 16.7; setN(); }
-    if (++tick % 20 === 0) $('#meter').textContent = `毎秒${Math.round(1000 / avg)}コマ\n魚${w.n.toLocaleString()}匹、粒${(w.dots / 1e4).toFixed(0)}万` + (w.gpu ? `\n計算と描画 ${w.gpu.toFixed(1)}ミリ秒` : ''); };
+    slow = w.t > 3 && avg > 19 ? slow + 1 : 0; if (!fixed && slow > 70 && level < LEVEL.length - 1) { level++; slow = 0; avg = 16.7; setN(); }
+    // 開いた直後のもたつきで減らしすぎた時は、落ち着いてから一段だけ戻す
+    fast = avg < 17.4 && level > top ? fast + 1 : 0; if (!fixed && fast > 600 && ups < 2) { level--; ups++; fast = 0; setN(); }
+    if (++tick % 20 === 0) $('#meter').textContent = `毎秒${Math.round(1000 / avg)}コマ\n魚${w.fish.toLocaleString()}匹、粒${(w.dots / 1e4).toFixed(0)}万` + (w.gpu ? `\n計算と描画 ${w.gpu.toFixed(1)}ミリ秒` : ''); };
   raf = requestAnimationFrame(loop);
   return () => { dead = true; cancelAnimationFrame(raf); io.disconnect(); document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); w.end(); root.innerHTML = ''; };
 }
