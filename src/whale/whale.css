@@ -1,0 +1,18 @@
+.whale{--ink:#17122b;--vi:#a18af6;--mint:#8dfbe0;color-scheme:light;position:relative;height:100vh;height:100svh;overflow:hidden;background:var(--vi);color:var(--ink);font:500 14px/1.7 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;font-feature-settings:"palt";-webkit-font-smoothing:antialiased}
+.whale *{box-sizing:border-box}.whale [hidden]{display:none!important}
+.whale canvas{position:absolute;inset:0;z-index:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}.whale canvas:active{cursor:grabbing}
+.whale h1{position:absolute;left:clamp(18px,4vw,56px);bottom:calc(clamp(20px,4vh,40px) + env(safe-area-inset-bottom));margin:0;font-weight:900;font-size:clamp(17px,max(min(5.9vw,24px),4.4vw),62px);line-height:1.2;white-space:nowrap;pointer-events:none}
+.whale h1 span{font-weight:700}
+.whale .gear{position:absolute;right:clamp(14px,4vw,56px);bottom:calc(clamp(12px,4vh,40px) + env(safe-area-inset-bottom));width:48px;height:48px;padding:0;display:grid;place-items:center;border:0;border-radius:50%;background:none;color:var(--ink);cursor:pointer}
+.whale .gear:hover,.whale .gear[aria-expanded=true]{background:var(--ink);color:#fff}
+.whale .panel{position:absolute;right:clamp(14px,4vw,56px);bottom:calc(clamp(12px,4vh,40px) + 60px + env(safe-area-inset-bottom));width:min(340px,calc(100% - 28px));max-height:calc(100% - 140px);overflow:auto;padding:16px 18px;border-radius:14px;background:var(--ink);color:#fff;display:grid;gap:8px}
+.whale label{display:flex;justify-content:space-between;font-weight:700;white-space:nowrap}.whale output{font-variant-numeric:tabular-nums}
+.whale input[type=range]{width:100%;height:32px;margin:0;display:block;accent-color:var(--mint);cursor:pointer}
+.whale .cks{display:flex;flex-wrap:wrap;column-gap:20px}.whale .ck{align-items:center;gap:9px;padding:10px 0;justify-content:flex-start;cursor:pointer}.whale .ck input{width:20px;height:20px;margin:0;accent-color:var(--mint)}
+.whale fieldset{border:0;margin:0;padding:0}.whale legend{padding:0 0 4px;font-weight:700}
+.whale .seg{display:flex;gap:4px}
+.whale .seg button{flex:1;font:inherit;white-space:nowrap;color:#fff;background:#ffffff1f;border:0;border-radius:8px;padding:10px 0;cursor:pointer}.whale .seg button:hover{background:#ffffff33}
+.whale .seg button[aria-pressed=true]{background:var(--mint);color:var(--ink);font-weight:700}
+.whale .meter{margin:4px 0 0;line-height:1.5;font-variant-numeric:tabular-nums;white-space:pre}
+.whale .fail{position:absolute;left:0;right:0;top:40%;margin:0;text-align:center;font-weight:700}
+.whale :focus-visible{outline:3px solid #fff;outline-offset:2px}

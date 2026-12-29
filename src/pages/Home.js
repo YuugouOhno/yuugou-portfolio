@@ -1,35 +1,7 @@
-import { Scene } from '../webgl/Scene.js'
-import { App } from '../components/App.js'
+import '../whale/whale.css'
+import { mount } from '../whale/main.js'
 
-let scene = null
-
+// 魚の群れが集まってクジラになるホーム。返り値は片付ける関数
 export function homePage() {
-  const appContainer = document.getElementById('app')
-  appContainer.innerHTML = ''
-
-  // Initialize WebGL Boids simulation
-  scene = new Scene()
-  scene.init()
-
-  // Mount page content
-  appContainer.appendChild(App())
-
-  // Wheel scroll → camera orbit
-  const onWheel = (e) => {
-    // Let panel content scroll natively
-    if (e.target.closest('.tag-panel-body')) return
-    e.preventDefault()
-    scene.orbit(e.deltaX, e.deltaY)
-  }
-  window.addEventListener('wheel', onWheel, { passive: false })
-
-  // Return cleanup function
-  return () => {
-    window.removeEventListener('wheel', onWheel)
-    if (scene) {
-      scene.dispose()
-      scene = null
-    }
-    appContainer.innerHTML = ''
-  }
+  return mount(document.getElementById('app'))
 }

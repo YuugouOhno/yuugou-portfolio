@@ -1,7 +1,20 @@
 import './style.css'
 import { Router } from './router/Router.js'
 import { homePage } from './pages/Home.js'
-import { arPage } from './pages/AR/AR.js'
+
+// AR は重い部品を使うので、開いた時だけ読み込む
+const arPage = () => {
+  let left = false
+  let cleanup = null
+  document.getElementById('app').innerHTML = ''
+  import('./pages/AR/AR.js').then((m) => {
+    if (!left) cleanup = m.arPage()
+  })
+  return () => {
+    left = true
+    cleanup?.()
+  }
+}
 
 // Define routes
 const routes = [
