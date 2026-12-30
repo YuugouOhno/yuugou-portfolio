@@ -61,7 +61,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
   // クジラが向かう先。どこにいる時も、楕円の道の少し先を追いかける
   let spinWay = 0; const way = (d, f) => { const L = dot(d, f.h1) * dot(st.dir, f.h2) - dot(d, f.h2) * dot(st.dir, f.h1); if (!spinWay || L * spinWay < -.6 * f.r1) spinWay = L < 0 ? -1 : 1; return spinWay; };   // 今まわっている向きのまま、まわり続ける
   const goal = () => { let f = st.ring;
-    if (st.mode !== 'card' || !st.card) { const sea = st.mode === 'sea', yaw = sea ? 0 : st.yaw + (st.free ? .38 * sin(st.t * .16 + base) : 0), pit = sea ? .15 : st.free ? st.pit * .85 + .04 : .07, c = aim(yaw, pit, sea ? 6.6 : 5.4), h1 = [cos(yaw), 0, sin(yaw)]; f = { c, h1, h2: [-sin(yaw), 0, cos(yaw)], r1: sea ? 1.45 : st.free ? 1.9 : 1.3, r2: sea ? 1.0 : 1.35 }; }
+    if (st.mode !== 'card' || !st.card) { const sea = st.mode === 'sea', yaw = sea ? 0 : st.yaw + (st.free ? .38 * sin(st.t * .16 + base) : 0), pit = sea ? .15 : st.free ? st.pit * .85 + .04 : .07, c = aim(yaw, pit, sea || !st.free ? 6.6 : 5.4), h1 = [cos(yaw), 0, sin(yaw)]; f = { c, h1, h2: [-sin(yaw), 0, cos(yaw)], r1: sea ? 1.45 : st.free ? 1.9 : 1.0, r2: sea ? 1.0 : st.free ? 1.35 : 1.1 }; }
     const d = add(st.head, f.c, -1), a = Math.atan2(dot(d, f.h2) / f.r2, dot(d, f.h1) / f.r1) + .8 * way(d, f), small = st.mode === 'card'; return add(add(add(f.c, f.h1, cos(a) * f.r1), f.h2, sin(a) * f.r2), UP, (small ? .06 : .16) * sin(a * 2 + 1)); };
   const ring = c => { const flat = abs(dot(c.n, UP)); let h1 = add(c.x, UP, -dot(c.x, UP)); if (hypot(...h1) < .35) h1 = cross(UP, c.n); h1 = nrm(h1); let h2 = cross(h1, UP); if (dot(h2, flat > .8 ? add([0, 0, 0], c.o, -1) : c.n) < 0) h2 = h2.map(v => -v);
     const e2 = nrm(add(h2.map(v => -v * flat), UP, 1 - flat + .001)); return { h1, h2, e2, c: add(add(c.o, c.n, .36 + .06 * flat), UP, .03), r1: .43, r2: .25 + .10 * flat, n: c.n }; };
@@ -110,8 +110,8 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
     old = onCard ? st.card : null;
     // 2. クジラの頭を進める
     const small = st.mode === 'card', waiting = small && t < st.lift; st.wave += ((waiting ? 0 : 1) - st.wave) * (1 - exp(-dt * 1.2)); if (!waiting) { st.roll = min(1, st.roll + dt / 3.2);
-      const sg = small ? .31 : st.mode === 'sea' ? .92 : 1.02; st.s *= exp(clamp(Math.log(sg / st.s), -1, 1) * (1 - exp(-dt * (small ? .9 : .55)))); const g = goal(), to = add(g, st.head, -1), d = hypot(...to), sp = small ? .23 : st.mode === 'sea' ? .55 : clamp(.80 + .5 * (d - 1.8), .7, 2.2); st.speed += (sp - st.speed) * (1 - exp(-dt * 1.1));
-      const lim = (small ? 1.25 : .85) * dt, w = nrm(to), c = clamp(dot(w, st.dir), -1, 1), an = Math.acos(c), k = an > 1e-4 ? min(1, lim / an) : 0, was = st.dir; let side = c < -.98 ? cross(st.dir, UP) : w; st.dir = nrm(lerp(st.dir, side, k)); st.head = add(st.head, st.dir, st.speed * dt);
+      const sg = small ? .31 : st.mode === 'sea' ? .92 : 1.02; st.s *= exp(clamp(Math.log(sg / st.s), -1, 1) * (1 - exp(-dt * (small ? .9 : .55)))); const g = goal(), to = add(g, st.head, -1), d = hypot(...to), sp = small ? .23 : st.mode === 'sea' ? .55 : clamp(.80 + .5 * (d - 1.8), .7, 2.2) * mix(.4, 1, ss(-.2, .8, dot(nrm(to), st.dir))); st.speed += (sp - st.speed) * (1 - exp(-dt * 1.1));
+      const lim = (small ? 1.25 : st.mode === 'sea' ? .85 : hypot(...st.head) < 3 && dot(st.dir, st.head) < 0 ? 2.4 : 1.05) * dt, w = nrm(to), c = clamp(dot(w, st.dir), -1, 1), an = Math.acos(c), k = an > 1e-4 ? min(1, lim / an) : 0, was = st.dir; let side = c < -.98 ? cross(st.dir, UP) : w; st.dir = nrm(lerp(st.dir, side, k)); st.head = add(st.head, st.dir, st.speed * dt);
       const yawRate = dot(cross(was, st.dir), UP) / dt; st.bank += (clamp(yawRate * .55, -.6, .6) - st.bank) * (1 - exp(-dt * 1.3)); }
     if (!trail.length) lay(); if (hypot(...add(st.head, trail[0], -1)) > .035 * st.s) { trail.unshift(st.head.slice()); if (trail.length > 190) trail.length = 190; } spine();
     // 3. 1匹ずつ
