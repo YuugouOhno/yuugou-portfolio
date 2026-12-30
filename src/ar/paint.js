@@ -27,8 +27,8 @@ void main(){
   if(seated>.5){vec3 back=mix(INK,MID,.40+.45*r.x*r.x),low=mix(SOFT,PALE,.35+.65*r.y);c=mix(back,low,smoothstep(.18,.72,tone+.18*(r.z-.5)));c*=.90+.16*k;}
   else{vec3 back=mix(INK,MID,.25+.75*tone),low=mix(PALE,SOFT,.55*r.y);c=mix(low,back,smoothstep(-.30,.20,k+.2*(r.z-.5)));if(ty>1.5)c=mix(back,SOFT,.35*r.x);if(e)c=PALE;}
   if(K.z>.5)c=mix(c,mix(MINT,vec3(1.),smoothstep(.0,-.5,k)),.85);
-  c=mix(INK,c,smoothstep(0.,1.,C.w));                                              // 名刺のインクの色から、だんだん色づく
-  float far=smoothstep(4.,9.5,d)*deep;c=mix(c,SEA,far*.72);
+  if(seated>.5)c=mix(c,c*1.15+SOFT*.22,deep*(1.-tone)*.8);c=mix(INK,c,smoothstep(0.,1.,C.w));                                              // 名刺のインクの色から、だんだん色づく
+  float far=smoothstep(5.5,12.,d)*deep;c=mix(c,SEA,far*.72);
   gl_Position=VP*vec4(w,1.);col=vec4(c,1.);
   gl_PointSize=clamp(px*A.w*sqrt((seated>.5?.30:.17)/dots)*(.80+.40*r.w)*(e?1.35:1.)/max(d,.1)*smoothstep(.25,.7,d),1.,60.);}`;
 export const DOT_FS = `#version 300 es

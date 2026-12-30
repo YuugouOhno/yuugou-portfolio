@@ -136,7 +136,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
         } else if (st.mode === 'sea') { // 始まりの海。帯になって、クジラの前と後ろを流れる
           const k = i % 4, u = ((r0 * 1.0 + t * (.016 + .004 * k) * (k % 2 ? 1 : -1)) % 1 + 1) % 1 * 2 - 1, d = [4.4, 6.2, 7.6, 9.0][k] + .8 * r2, wv = .05 * sin(u * 5 + t * .3 + k * 2) + .03 * sin(u * 11 - t * .2 + k), g = aim(u * .52, [.02, .30, .11, .22][k] + wv + (r1 - .5) * (.05 + .05 * r3), d); if (abs(u) > .93 && hypot(g[0] - P[o], g[2] - P[o + 2]) > 2) { P[o] = g[0]; P[o + 1] = g[1]; P[o + 2] = g[2]; } tx = g[0]; ty = g[1]; tz = g[2]; dx = k % 2 ? 1 : -1; dy = .08 * cos(u * 5 + t * .3 + k * 2) * dx; dz = 0; tight = .12; sized = (.09 + .07 * r2) * [1, 1.3, 1.6][K[i * 4 + 1]];
         } else { // まわりの海を泳ぐ魚。センサーがない時は、前だけを泳ぐ
-          const k = i % GROUPS, near = k < 2 || !st.free, a = near ? st.yaw + (st.free ? .75 : .42) * sin(t * (.13 + .03 * k) + k * 2.1) + (r0 - .5) * (st.free ? .8 : .7) : k * 1.7 + t * .07 * (k % 2 ? 1 : -1) + (r0 - .5) * 1.1, el = (near ? st.pit * (st.free ? .8 : 0) : -.15 + .28 * (k % 3 - 1)) + (k % 3 - 1) * .20 + (r1 - .5) * .34 + .04 * sin(t * .5 + r2 * 6), d = 3.0 + .75 * (k % 4) + 1.3 * r2, g = aim(a, el, d), way = near ? cos(t * (.13 + .03 * k) + k * 2.1) > 0 ? 1 : -1 : k % 2 ? 1 : -1; tx = g[0]; ty = g[1]; tz = g[2]; dx = cos(a) * way; dy = .1 * cos(t * .5 + r2 * 6); dz = sin(a) * way; tight = .12; sized = (.10 + .13 * r2) * [1, 1.4, 1.8][K[i * 4 + 1]] * (isSeat ? .7 : 1);
+          const k = i % GROUPS, near = k < 2 || !st.free, a = near ? st.yaw + (st.free ? .75 : .42) * sin(t * (.13 + .03 * k) + k * 2.1) + (r0 - .5) * (st.free ? .8 : .7) : k * 1.7 + t * .07 * (k % 2 ? 1 : -1) + (r0 - .5) * 1.1, el = (near ? st.pit * (st.free ? .8 : 0) : -.15 + .28 * (k % 3 - 1)) + (k % 3 - 1) * (st.free ? .20 : .30) + (r1 - .5) * .34 + .04 * sin(t * .5 + r2 * 6), d = (st.free ? 3.0 + .75 * (k % 4) : [4.2, 7.4, 4.8][k % 3]) + 1.3 * r2, g = aim(a, el, d), way = near ? cos(t * (.13 + .03 * k) + k * 2.1) > 0 ? 1 : -1 : k % 2 ? 1 : -1; tx = g[0]; ty = g[1]; tz = g[2]; dx = cos(a) * way; dy = .1 * cos(t * .5 + r2 * 6); dz = sin(a) * way; tight = .12; sized = (.10 + .13 * r2) * [1, 1.4, 1.8][K[i * 4 + 1]] * (isSeat ? .7 : 1);
         }
         const ex = tx - P[o], ey = ty - P[o + 1], ez = tz - P[o + 2], d = hypot(ex, ey, ez); if (go[i] < 0) { P[o] = tx; P[o + 1] = ty; P[o + 2] = tz; go[i] = 0; }
         else { // 遠い時は弧を描いて泳ぎ、近づいたら持ち場に合わせる
@@ -152,7 +152,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
         len[i] += (sized - len[i]) * (len[i] ? ease : 1); show[i] += (want[i] - show[i]) * (1 - exp(-dt * (want[i] ? 2.6 : 3.2))); wet[i] = min(1, wet[i] + dt / 1.6);
       }
       phase[i] += dt * (5 + 5 * r3 + 5 * hypot(V[o], V[o + 1], V[o + 2]) * (small ? 2 : 1));
-      const q = i * 4; A[q] = P[o]; A[q + 1] = P[o + 1]; A[q + 2] = P[o + 2]; A[q + 3] = len[i] * (show[i] < .01 ? 0 : show[i]); B[q] = D[o]; B[q + 1] = D[o + 1]; B[q + 2] = D[o + 2]; B[q + 3] = phase[i]; C[q] = U[o]; C[q + 1] = U[o + 1]; C[q + 2] = U[o + 2]; C[q + 3] = wet[i];
+      const q = i * 4; A[q] = P[o]; A[q + 1] = P[o + 1]; A[q + 2] = P[o + 2]; A[q + 3] = len[i] * (show[i] < .06 ? 0 : show[i]); B[q] = D[o]; B[q + 1] = D[o + 1]; B[q + 2] = D[o + 2]; B[q + 3] = phase[i]; C[q] = U[o]; C[q + 1] = U[o + 1]; C[q + 2] = U[o + 2]; C[q + 3] = wet[i];
     }
   };
   // はじめは海の中を、クジラの形で泳いでいる
