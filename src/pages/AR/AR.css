@@ -33,10 +33,7 @@
 .ar-foot b{font-weight:900;white-space:nowrap}.ar-foot span{font-weight:700}
 .ar-foot .ar-site{margin:0;white-space:nowrap;font-size:15px}
 .ar[data-at=start] .ar-foot,.ar[data-at=shut] .ar-foot{opacity:0;pointer-events:none;transition:none;visibility:hidden}
-.ar :focus-visible,.ar-chip:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.ar :focus-visible{outline:3px solid #fff;outline-offset:3px}
 @media (max-width:359px){.ar-foot span{display:none}}
 @media (min-width:760px){.ar-start,.ar-shut{left:6vw;bottom:8vh}}
 @media (max-height:480px){.ar-start,.ar-shut{max-width:460px}.ar h1{font-size:26px}.ar-start p{margin-bottom:12px}}
-
-/* ふつうのサイトに移った後に、隅に残すARの入口 */
-.ar-chip{position:fixed;z-index:20;right:16px;top:calc(16px + env(safe-area-inset-top));padding:10px 18px;border-radius:999px;background:#17122bd9;color:#f3efff;font:700 14px/1.5 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;text-decoration:none}

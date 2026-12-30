@@ -39,20 +39,13 @@ const VIEW = `
   <footer class="ar-foot"><b>大野優剛<span> / YuugouOhno</span></b><a class="ar-site" href="/">サイトを見る</a></footer>
 </main>`
 
-// ふつうのサイトへ移る。ARに戻れるように、隅に小さな入口を残す
+// ふつうのサイトへ移る
 function toSite() {
   Router.getInstance().navigate('/')
-  const a = document.createElement('a')
-  a.className = 'ar-chip'
-  a.href = '/ar'
-  a.textContent = 'ARを試す'
-  a.onclick = (e) => { e.preventDefault(); Router.getInstance().navigate('/ar') }
-  document.body.append(a)
 }
 
 export function arPage() {
   const root = document.getElementById('app')
-  document.querySelectorAll('.ar-chip').forEach((e) => e.remove())
   document.documentElement.classList.add('ar-page')
   root.innerHTML = VIEW
   const $ = (s) => root.querySelector(s)
