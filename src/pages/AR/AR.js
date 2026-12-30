@@ -9,6 +9,7 @@ import { canCamera, preload, openCamera, fovOf, track, tilt, askTilt } from '../
 // カメラを使わない人、使えない人には、ふつうのサイトを出す
 
 const LOST = 1100                    // 名刺を見失っても、この間(ミリ秒)は待つ
+const SOON = 1500                    // カメラが開いてから、海の画面が消えて部屋が見えるまで。名刺がもう映っていても、ここまでは待つ
 const NOCARD = 16000                 // 名刺が映らないまま、この時間がたったら、先に泳ぎ始める
 const LINE = /\bLine\//i.test(navigator.userAgent)
 const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent)
@@ -64,7 +65,7 @@ export function arPage() {
 
   let dead = false, stream = null, stop = null, raf = 0, last = 0, res = 1, avg = 16.7
   let pose = null, held = null, card = null       // pose: 目から見た最新の名刺、held: なめらかにした姿勢、card: 世界の中の名刺
-  let hit = 0, since = 0, deep = 1, shadow = 0, tilted = false, looked = false
+  let hit = 0, since = 0, opened = 0, deep = 1, shadow = 0, tilted = false, looked = false
 
   let clear = 0
   const say = (text, ms = 0) => {
@@ -91,7 +92,7 @@ export function arPage() {
       hit = now
     } else held = null
     const mode = S.mode
-    if (mode !== 'sea' && pose && mode !== 'card') {
+    if (mode !== 'sea' && pose && mode !== 'card' && !(mode === 'seek' && now - opened < SOON)) {
       S.card = card
       S.to('card')
       at('card')
@@ -164,10 +165,11 @@ export function arPage() {
         // 部品の用意が終わる前でも、映像は先に見せる
         S.to('seek')
         at('seek')
+        opened = since
         say('QRのある面を、名刺ごと映してください')
         stop = await track(video, (p) => { pose = p })
         if (dead) return stop()
-        since = performance.now()
+        since = Math.max(since, performance.now() - 1500)
       } catch (e) {
         if (dead) return
         console.warn('ar', e.why || e, e.cause || '')

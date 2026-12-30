@@ -64,7 +64,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
     if (st.mode !== 'card' || !st.card) { const sea = st.mode === 'sea', yaw = sea ? 0 : st.yaw + (st.free ? .38 * sin(st.t * .16 + base) : 0), pit = sea ? .15 : st.free ? st.pit * .85 + .04 : .07, c = aim(yaw, pit, sea ? 6.6 : 5.4), h1 = [cos(yaw), 0, sin(yaw)]; f = { c, h1, h2: [-sin(yaw), 0, cos(yaw)], r1: sea ? 1.45 : st.free ? 1.9 : 1.3, r2: sea ? 1.0 : 1.35 }; }
     const d = add(st.head, f.c, -1), a = Math.atan2(dot(d, f.h2) / f.r2, dot(d, f.h1) / f.r1) + .8 * way(d, f), small = st.mode === 'card'; return add(add(add(f.c, f.h1, cos(a) * f.r1), f.h2, sin(a) * f.r2), UP, (small ? .06 : .16) * sin(a * 2 + 1)); };
   const ring = c => { const flat = abs(dot(c.n, UP)); let h1 = add(c.x, UP, -dot(c.x, UP)); if (hypot(...h1) < .35) h1 = cross(UP, c.n); h1 = nrm(h1); let h2 = cross(h1, UP); if (dot(h2, flat > .8 ? add([0, 0, 0], c.o, -1) : c.n) < 0) h2 = h2.map(v => -v);
-    const e2 = nrm(add(h2.map(v => -v * flat), UP, 1 - flat + .001)); return { h1, h2, e2, c: add(add(c.o, c.n, .36 + .06 * flat), UP, .03), r1: .54, r2: .25 + .10 * flat, n: c.n }; };
+    const e2 = nrm(add(h2.map(v => -v * flat), UP, 1 - flat + .001)); return { h1, h2, e2, c: add(add(c.o, c.n, .36 + .06 * flat), UP, .03), r1: .43, r2: .25 + .10 * flat, n: c.n }; };
 
   // 今の行き先を変える
   st.to = mode => {
@@ -149,7 +149,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
         if (small && c) { const h = (P[o] - c.o[0]) * c.n[0] + (P[o + 1] - c.o[1]) * c.n[1] + (P[o + 2] - c.o[2]) * c.n[2]; if (h < .012 && h > -.4) { const k = .012 - h; P[o] += c.n[0] * k; P[o + 1] += c.n[1] * k; P[o + 2] += c.n[2] * k; } }
         const turn = 1 - exp(-dt * 7); let a = D[o] + (dx - D[o]) * turn, b = D[o + 1] + (dy - D[o + 1]) * turn, e = D[o + 2] + (dz - D[o + 2]) * turn, q = hypot(a, b, e) || 1; a /= q; b /= q; e /= q; D[o] = a; D[o + 1] = b; D[o + 2] = e;
         ux = U[o] + (ux - U[o]) * turn; uy = U[o + 1] + (uy - U[o + 1]) * turn; uz = U[o + 2] + (uz - U[o + 2]) * turn; q = ux * a + uy * b + uz * e; ux -= a * q; uy -= b * q; uz -= e * q; q = hypot(ux, uy, uz) || 1; U[o] = ux / q; U[o + 1] = uy / q; U[o + 2] = uz / q;
-        len[i] += (sized - len[i]) * (len[i] ? ease : 1); show[i] += (want[i] - show[i]) * (1 - exp(-dt * (want[i] ? 2.6 : 2.0))); wet[i] = min(1, wet[i] + dt / 1.6);
+        len[i] += (sized - len[i]) * (len[i] ? ease : 1); show[i] += (want[i] - show[i]) * (1 - exp(-dt * (want[i] ? 2.6 : 3.2))); wet[i] = min(1, wet[i] + dt / 1.6);
       }
       phase[i] += dt * (5 + 5 * r3 + 5 * hypot(V[o], V[o + 1], V[o + 2]) * (small ? 2 : 1));
       const q = i * 4; A[q] = P[o]; A[q + 1] = P[o + 1]; A[q + 2] = P[o + 2]; A[q + 3] = len[i] * (show[i] < .01 ? 0 : show[i]); B[q] = D[o]; B[q + 1] = D[o + 1]; B[q + 2] = D[o + 2]; B[q + 3] = phase[i]; C[q] = U[o]; C[q + 1] = U[o + 1]; C[q + 2] = U[o + 2]; C[q + 3] = wet[i];
