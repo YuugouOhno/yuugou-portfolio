@@ -7,8 +7,7 @@ const arPage = () => {
   let left = false
   let cleanup = null
   document.getElementById('app').innerHTML = ''
-  const stage = new URLSearchParams(location.search).has('stage') ? import('./ar/stage/stage.js').then((m) => m.stage()) : null // 確認用。本番には入れない
-  Promise.all([import('./pages/AR/AR.js'), stage]).then(([m]) => {
+  import('./pages/AR/AR.js').then((m) => {
     if (!left) cleanup = m.arPage()
   })
   return () => {
