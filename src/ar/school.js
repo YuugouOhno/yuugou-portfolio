@@ -99,7 +99,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
 
   // card: 名刺の姿勢 { o, x, y, n }(見えていない時も、消えるまでは最後の場所)。yaw, pit: 見ている向き。free: 向きのセンサーが使えるか
   st.step = (dt, look) => {
-    dt = min(dt, .05); st.t += dt; const t = st.t; st.card = look.card; st.free = look.free; const lag = 1 - exp(-dt * .7); st.yaw += Math.atan2(sin(look.yaw - st.yaw), cos(look.yaw - st.yaw)) * lag; st.pit += (look.pit - st.pit) * lag;
+    dt = clamp(dt, 1e-4, .05); st.t += dt; const t = st.t; st.card = look.card; st.free = look.free; const lag = 1 - exp(-dt * .7); st.yaw += Math.atan2(sin(look.yaw - st.yaw), cos(look.yaw - st.yaw)) * lag; st.pit += (look.pit - st.pit) * lag;
     const onCard = st.mode === 'card' && st.card; if (onCard) st.ring = ring(st.card);
     // 1. 名刺が動いた分だけ、名刺の上のものを一緒に動かす
     if (onCard && old) { const a = old, b = st.card, m = new Float64Array(9), q = [0, 0, 0]; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) m[r * 3 + c] = b.x[r] * a.x[c] + b.y[r] * a.y[c] + b.n[r] * a.n[c];
