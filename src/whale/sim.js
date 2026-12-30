@@ -93,7 +93,7 @@ vec4 slice(vec2 xy,int z){z=clamp(z,0,GN.z-1);vec2 o=vec2(z%GC.x,z/GC.x)*vec2(GN
 vec4 cell(vec3 c){float z=c.z-.5;int i=int(floor(z));return mix(slice(c.xy,i),slice(c.xy,i+1),z-floor(z));}
 vec3 cn(int k){return texelFetch(cnt,ivec2(k,0),0).rgb+texelFetch(cnt,ivec2(k,1),0).rgb+texelFetch(cnt,ivec2(k,2),0).rgb+texelFetch(cnt,ivec2(k,3),0).rgb;}
 // 体に入ると0から1へ、離れると1から0へ、2.3秒ほどかけて進む。to が負なら今のまま。P.w の32の位に、64段で持つ
-float split(float w,float to,float r){float j=floor(w/32.);if(to<0.)return j;float s=floor(dt*27.+r);return to>.5?min(j+s,63.):max(j-s,0.);}
+float split(float w,float to,float r){float j=floor(w/32.);if(to<0.)return j;return to>.5?min(j+floor(dt*56.+r),255.):max(j-floor(dt*36.+r),0.);}   // ばらけるのに約4.5秒、集まるのに約7秒
 void main(){
   gl_Position=vec4(0.);
   if(intro<INTRO){vec2 g=mark(seat(gl_VertexID)).xy;if(intro<goAt(g,h4(float(gl_VertexID)+.5).w)){vec3 at0=gc+gx*g.x+gy*g.y;
@@ -190,11 +190,11 @@ void main(){
   // 体の中では、どの魚も一番小さい魚になっている。大きい魚のヒレが体から突き出ないように。
   // 合流する時: 半分は、まだ外にいるうちにばらけて、小さい魚の群れになって入る。残りは、体に触れる所でばらける
   // 出てくる時: 小さい魚のまま出て、体から離れた所で集まり、大きい魚になる。集まる所は魚ごとにちがう
-  float early=fract(S.x*17.3+S.w*5.1),back=early<.5?mix(.18,.34,early*2.):.075;bool home=away<.6&&h>.45;
-  float to=sd<.075&&away<.6||home&&sd<back?1.:sd>mix(.10,.26,fract(S.y*23.7+S.z*3.3))&&!home||sd>.40?0.:-1.;
+  float early=fract(S.x*17.3+S.w*5.1),back=early<.7?mix(.20,.42,early/.7):.11;bool home=away<.6&&h>.45;
+  float to=sd<.075&&away<.6||home&&sd<back?1.:sd>mix(.10,.26,fract(S.y*23.7+S.z*3.3))&&!home||sd>.50?0.:-1.;
   oP=vec4(p,clamp(tone,0.,.98)+floor(shade*31.+.5)+32.*split(P.w,to,h31(S.xyz*311.+floor(time*60.)*.13)));oV=vec4(v,float(core&&part==0?4:part)+away);
   // 選ばれた所の魚が、まとまって奥の帯へ向かう。すでに体の外にいる魚は、広めに拾う
-  if(evk.y>0.&&gl_VertexID>=27){float d=distance(p,evt.xyz);if(d<(sd>.06?evt.w*2.2:evt.w)&&fract(dice*37.1+S.y)<dt*evk.y)oV=vec4(v,5.+(evk.x+.02)/22.5);}}`.replace('INTRO', '8.');
+  if(evk.y>0.&&gl_VertexID>=27){float d=distance(p,evt.xyz);if(d<(sd>.06?evt.w*2.2:evt.w)&&fract(dice*37.1+S.y)<dt*evk.y)oV=vec4(v,5.+(evk.x+.02)/22.5);}}`.replace(/INTRO/g, '8.');
 export const NOFS = `#version 300 es
 precision highp float;out vec4 o;void main(){o=vec4(0.);}`;
 // マス目へ書く。1匹が前後2枚に、3x3マスのにじみで足される
@@ -237,70 +237,78 @@ const SCHOOL = `${BIGS}uniform sampler2D tp,tv,tm,tf;uniform int fine,heroes,DET
 ${SEA}
 vec4 at(sampler2D t,int k){return texelFetch(t,ivec2(k&511,k>>9),0);}
 ${NAME}${TURNS}
-struct Fish{vec3 p,c,d,u,w;vec4 S,M;float tone,sh,s,core,out_,go;int id,kd,sp;};
-Fish fish(float code,bool hero_){int c=int(code),k=c>>7,kd=(c>>5)&3,sl=c&31;Fish f;f.id=k;f.kd=kd;f.sp=0;vec4 P=at(tp,k),V=at(tv,k);f.c=P.xyz;f.S=h4(float(k)+.5);
-  f.tone=fract(P.w);f.sh=mod(floor(P.w),32.)/31.;f.core=step(4.,V.w)*step(V.w,4.9999);
+// 泳ぎ手1匹。home: クジラの体に入っている度合い。いわしに分かれている度合いにも使う
+struct Seat{vec3 p,d,u,w;vec4 S;float tone,sh,core,out_,go,home,j;int id,kd,sl,sp;};
+// その粒の見え方。a: 1束が受け持つ広さ、e: 目の粒
+struct Look{vec3 p,c;float a,e;};
+Seat seatOf(float code){int c=int(code),k=c>>7,kd=(c>>5)&3;Seat f;f.id=k;f.kd=kd;f.sl=c&31;vec4 P=at(tp,k),V=at(tv,k);f.p=P.xyz;f.S=h4(float(k)+.5);f.home=floor(P.w/32.)/255.;f.tone=fract(P.w);f.sh=mod(floor(P.w),32.)/31.;f.core=step(4.,V.w)*step(V.w,4.9999);
   // 奥と行き来する魚。離れるほど奥の群れの大きさと色に近づき、合流したら溶けて消える
   f.go=1.;f.out_=0.;if(V.w>=5.){float l=fract(fract(V.w)*22.5),st=floor(V.w);f.out_=smoothstep(1.3,4.2,length(P.xyz));f.go=(st<5.5?1.-smoothstep(.80,.97,l):st<6.5?0.:smoothstep(.0,.20,l))*mix(1.,mix(2.2,1.15,grow),f.out_);}
-  vec3 d=normalize(V.xyz+vec3(cruise,0.,0.)),si=normalize(cross(d,vec3(0.,1.,.02))),up=cross(si,d);f.d=d;f.u=up;f.w=si;
-  float j=kd>0?floor(P.w/32.)/63.:0.,r=f.S.x;   // j: 体に合流して、小さい魚へばらけた度合い
+  f.d=normalize(V.xyz+vec3(cruise,0.,0.));f.w=normalize(cross(f.d,vec3(0.,1.,.02)));f.u=cross(f.w,f.d);float j=f.home,r=f.S.x;
   // 種類: 0 いわし、1 たい、2 まぐろ、3 マンタ、4 ホホジロザメ、5 かじき、6 たちうお、7 まんぼう、8 とびうお、9 シュモクザメ、10 ジンベエザメ、11 オナガザメ、12 イルカ、13 ウツボ
-  int sp=kd==3?(${kin(3)}):kd==2?(${kin(2)}):kd==1?(${kin(1)}):0;if(k>=${ONLY}&&k<${ONLY + SEATS.length}&&kd>1){int q=k-${ONLY};bool idle=true;${LONES.map((i, e) => { const at = CAST[i].at, l = SEATS.map((v, j) => [v, j]).filter(([v]) => v[0] === at), run = l.filter(([, j]) => j > 3), a = run[0][1], first = run[0][0][1]; return `{int m=q>=${a}&&q<${a + run.length}?q-${a - first}:${l.filter(([, j]) => j < 4).map(([v, j]) => `q==${j}?${v[1]}:`).join('')}999;if(float(m)<lone[${e}]){sp=${at};idle=false;}}`; }).join('')}if(idle)j=1.;}f.sp=sp;
-  if(j<1.){int off=kd==0?0:kd==1?1:kd==2?5:15;
-    if(fine==1){int i=(40*sp+off+sl)*DET+gl_VertexID;f.M=texelFetch(tf,ivec2(i&1023,i>>10),0);}else f.M=texelFetch(tm,ivec2((off+sl)*16+gl_VertexID,sp),0);
-    float b=(kd==0?.45:kd==1?.92:kd==2?1.46:2.30)*(.90+.20*f.S.z)*BG[sp];   // 体の広さが、いわし何匹ぶんかに合う長さ
-    
-    b*=max(f.go,.001);f.s=sz*b;vec3 m=f.M.xyz;float beat=time*(7.+3.*f.S.w)/sqrt(b)+f.S.w*60.;
-    if(sp==3)m.y+=.42*abs(m.z)*abs(m.z)*1.6*sin(beat*.42-abs(m.z)*2.2)+.03*sin(beat*.42+1.5);
-    else{m.y*=.88+.24*f.S.y;float tl=.5-m.x;float st=.085*tl*tl*sin(m.x*6.+beat);
-      if(sp==12)m.y+=st*1.1;else if(sp==13){m.z+=(.03+.05*tl)*sin(m.x*10.+beat*.7);m.y+=(.012+.03*tl)*sin(m.x*8.+beat*.5);}else{m.z+=st;if(sp==6)m.y+=.03*sin(m.x*8.+beat*.6);}}   // イルカは尾を上下に打ち、ウツボとたちうおは体をくねらせる
-    m*=f.s;f.p=P.xyz+d*m.x+up*m.y+si*m.z;}
-  // クジラに合流した大きい魚は、束ごとに一番小さい魚へばらける。cut: 形が変わる途中で、面を粒にする度合い。one: もう1束で1匹
-  if(j>0.){vec4 T=h4(float(k)*.773+float(sl)*7.31+17.),C=texelFetch(tm,ivec2(((kd==1?1:kd==2?5:15)+sl)*16,sp),0);int s2=0,i=gl_VertexID;vec4 M2=fine==1?texelFetch(tf,ivec2(i&1023,i>>10),0):texelFetch(tm,ivec2(gl_VertexID,s2),0);
-    float J=smoothstep(0.,1.,j),b2=.45*(.88+.24*T.z)*max(f.go,.001),z2=sz*b2,tl=.5-M2.x;vec3 m2=M2.xyz;m2.y*=.88+.24*T.y;m2.z+=.085*tl*tl*sin(m2.x*6.+time*(7.+3.*T.w)/sqrt(b2)+T.w*60.);m2*=z2;
-    vec3 c2=P.xyz+(d*(C.x*1.15+(T.y-.5)*.22)+up*(C.y*1.5+(T.z-.5)*.26)+si*(C.z*1.5+(T.w-.5)*.40))*sz*(kd==1?.9:kd==2?1.4:2.5)*(1.+3.*j*(1.-j)),p2=c2+d*m2.x+up*m2.y+si*m2.z;f.p=j<1.?mix(f.p,p2,J):p2;
-    if(j>=.5){f.kd=0;f.sp=s2;f.s=z2;f.c=c2;f.S=T;f.M=M2;}}
-  return f;}
-// 魚が粒にほどけている度合い。カメラの近さとは関係なく、1匹ずつの順番で起きる。0 は魚の形、1 は粒の雲。e は頭からの位置
-float loose(Fish f,float d0,float e,vec2 r){if(melt<=0.)return 0.;float ph=fract(time*(.050+.022*f.S.w)+f.S.z*7.3+f.S.y);
-  return smoothstep(0.,.05,melt)*step(fract(f.S.y*7.7+f.S.w*3.1+floor(time*(.050+.022*f.S.w)+f.S.z*7.3+f.S.y)*.618),melt*.55)*smoothstep(.0,.16,ph-.30-.10*e-.05*r.x)*(1.-smoothstep(.0,.20,ph-.66-.12*(1.-e)-.06*r.y));}
+  int sp=kd==3?(${kin(3)}):kd==2?(${kin(2)}):kd==1?(${kin(1)}):0;if(k>=${ONLY}&&k<${ONLY + SEATS.length}&&kd>1){int q=k-${ONLY};bool idle=true;${LONES.map((i, e) => { const at = CAST[i].at, l = SEATS.map((v, j) => [v, j]).filter(([v]) => v[0] === at), run = l.filter(([, j]) => j > 3), a = run[0][1], first = run[0][0][1]; return `{int m=q>=${a}&&q<${a + run.length}?q-${a - first}:${l.filter(([, j]) => j < 4).map(([v, j]) => `q==${j}?${v[1]}:`).join('')}999;if(float(m)<lone[${e}]){sp=${at};idle=false;}}`; }).join('')}if(idle)j=1.;}f.sp=sp;f.j=kd==0?0.:j;return f;}
 vec3 skin(float tone,float sh){return mix(mix(ink,mix(mid,bg,.35),.04+.62*smoothstep(.55,1.,sh)),mix(mix(mid,bg,.35),pale,smoothstep(.04,.52,sh)),tone);}
+// 粒1つの色。L: その魚の、画面での長さ
+vec3 hue(Seat f,vec4 S,vec4 M,int sp,vec3 ctr,float L,bool star,vec4 rnd,out float eye_){float ty=floor(M.w*.25),k=M.w-ty*4.-1.;bool e=ty>.5&&ty<1.5;eye_=e?1.:0.;float rim=0.;
+  // 粒は透けて見えるので、向こう側の粒は、手前に見えている面の色にそろえる。上から見れば背だけ、下から見れば腹だけになる
+  if(ty<.5&&sp!=3&&k>-.97){vec3 v=normalize(eye-ctr);float vu=dot(v,f.u),q0=k*vu+sqrt(max(0.,1.-k*k))*sign(M.z)*dot(v,f.w);if(q0<0.)k-=2.*q0*vu;rim=smoothstep(.75,.25,abs(q0))*smoothstep(.35,.85,abs(vu));}
+  if(sp==3&&ty<.5)k=abs(k)*(dot(f.u,eye-ctr)>0.?1.:-1.);
+  // 背は暗く、腹は白い
+  vec3 c=mix(mix(ink,mid,smoothstep(.25,.9,k)*.42),mix(mid,pale,.25+.6*f.tone),smoothstep(.0,-.35,k));c=mix(c,pale,smoothstep(.35,.75,f.tone)*(k>.45?.45:1.));
+  c=mix(c,mix(mix(ink,mid,.45),mix(bg,pale,.45),f.tone),.6*f.core);float big=smoothstep(8.,40.,L);
+  // 真上や真下から見る時は、1匹ずつのふちを明るくして、魚の形が分かるようにする(rim)
+  // 明るさのばらつきは粒ごとより魚ごとに大きくして、混み合っていても1匹ずつ見分けられるようにする
+  float own=mix(S.z*S.z,S.z,.6);vec3 near=mix(mix(ink,mid,.04+.62*own+.12*rnd.y),mix(pale,mix(mid,bg,.8),.45*S.w),smoothstep(.22,-.22,k+.12*(rnd.z-.5)));near=mix(near,mix(mid,bg,.35+.3*own),smoothstep(.20,.03,abs(k-.12))*.6);near=mix(near,k>0.?mix(mid,bg,.30+.5*own):mix(mid,bg,.4),rim*.8);if(ty>1.5)near=mix(mix(ink,mid,.35+.6*own),mix(mid,bg,.55),.5*rnd.w*rnd.w);c=mix(c,near,big*.85);
+  // 1匹が画面で小さいうちは、群れ全体が1頭の体の色に見える。見える大きさだけで決める
+  c=mix(skin(f.tone,f.sh),c,clamp(big+.06,0.,1.));if(star)c=mix(c,mix(hero,vec3(1.),smoothstep(.0,-.4,k)),.25+.75*big);if(e)c=mix(c,k<0.?ink:pale,.95*max(big,.2));return c;}
+// 大きい魚といわしの間は、2段で移る。j が 1 から .5: いわしのまま泳いで、大きい魚の形に並ぶ。.5 から 0: 頭のほうから順に、粒が1匹の体へなじむ。分かれる時は逆にたどる
+Look look(Seat f,float j,vec4 rnd,bool star){Look o;int off=f.kd==0?0:f.kd==1?1:f.kd==2?5:15;float many=f.kd==0?1.:f.kd==1?4.:f.kd==2?10.:25.,b=(f.kd==0?.45:f.kd==1?.92:f.kd==2?1.46:2.30)*(.90+.20*f.S.z)*BG[f.sp]*max(f.go,.001),s=sz*b,pl=px/.053,t=0.;
+  vec4 C=vec4(0.);if(j>0.){C=texelFetch(tm,ivec2((off+f.sl)*16,f.sp),0);t=clamp(3.7*j-.7*(C.x+.5)-.15*rnd.y,0.,1.);t=t*t*(3.-2.*t);}
+  if(t<1.){vec4 M;if(fine==1){int i=(40*f.sp+off+f.sl)*DET+gl_VertexID;M=texelFetch(tf,ivec2(i&1023,i>>10),0);}else M=texelFetch(tm,ivec2((off+f.sl)*16+gl_VertexID,f.sp),0);
+    vec3 m=M.xyz;float beat=time*(7.+3.*f.S.w)/sqrt(b)+f.S.w*60.;
+    if(f.sp==3)m.y+=.42*abs(m.z)*abs(m.z)*1.6*sin(beat*.42-abs(m.z)*2.2)+.03*sin(beat*.42+1.5);
+    else{m.y*=.88+.24*f.S.y;float tl=.5-m.x;float st=.085*tl*tl*sin(m.x*6.+beat);
+      if(f.sp==12)m.y+=st*1.1;else if(f.sp==13){m.z+=(.03+.05*tl)*sin(m.x*10.+beat*.7);m.y+=(.012+.03*tl)*sin(m.x*8.+beat*.5);}else{m.z+=st;if(f.sp==6)m.y+=.03*sin(m.x*8.+beat*.6);}}   // イルカは尾を上下に打ち、ウツボとたちうおは体をくねらせる
+    m*=s;o.p=f.p+f.d*m.x+f.u*m.y+f.w*m.z;o.a=s*s/many;o.c=hue(f,f.S,M,f.sp,f.p,s*pl/distance(f.p,eye),star,rnd,o.e);}
+  if(t>0.){vec4 T=h4(float(f.id)*.773+float(f.sl)*7.31+17.);int i=gl_VertexID;vec4 M=fine==1?texelFetch(tf,ivec2(i&1023,i>>10),0):texelFetch(tm,ivec2(gl_VertexID,0),0);
+    float b2=.45*(.88+.24*T.z)*max(f.go,.001),s2=sz*b2,tl=.5-M.x,q=clamp(j*2.-1.,0.,1.);vec3 m=M.xyz;m.y*=.88+.24*T.y;m.z+=.085*tl*tl*sin(m.x*6.+time*(7.+3.*T.w)/sqrt(b2)+T.w*60.);m*=s2;q=q*q*(3.-2.*q);
+    vec3 row=C.xyz*s,free=vec3(C.x*1.15+(T.y-.5)*.22,C.y*1.5+(T.z-.5)*.26,C.z*1.5+(T.w-.5)*.40)*sz*(f.kd==1?.9:f.kd==2?1.4:2.5)*(1.+3.2*q*(1.-q)),l=mix(row,free,q)+.012*vec3(sin(time*.9+T.x*40.),sin(time*1.1+T.y*40.),sin(time*.8+T.z*40.))*min(1.,4.*q);
+    vec3 c2=f.p+f.d*l.x+f.u*l.y+f.w*l.z,p=c2+f.d*m.x+f.u*m.y+f.w*m.z;float e2,a2=s2*s2;vec3 h=hue(f,T,M,0,c2,s2*pl/distance(c2,eye),star,rnd,e2);if(q<1.&&f.sp>0){float e3;h=mix(h,hue(f,f.S,C,f.sp,f.p,s*pl/distance(f.p,eye),star,rnd,e3),.7*(1.-q));}   // 並ぶほど、背の側は暗く、腹の側は白く、これからなる魚の色に寄っていく
+    if(t>=1.){o.p=p;o.c=h;o.a=a2;o.e=e2;}else{o.p=mix(o.p,p,t);o.c=mix(o.c,h,t);o.a=mix(o.a,a2,t);o.e=mix(o.e,e2,t);}}
+  return o;}
+// 魚が粒にほどけている度合い。カメラの近さとは関係なく、1匹ずつの順番で起きる。0 は魚の形、1 は粒の雲。e は頭からの位置
+// たまに、クジラの体の一か所だけが粒にほどけて戻る。13秒ごとに抽選し、4割ほどで起きる
+float burst(vec3 c){float n=time/13.,q=fract(n)*13.;vec4 h=h4(floor(n)*3.1+7.);if(h.x>.42)return 0.;return smoothstep(.5,2.2,q)*(1.-smoothstep(3.6,6.2,q))*smoothstep(.26,.10,length(c-vec3(mix(-.65,.65,h.y),.10*h.w,h.z<.5?-.12:.12)));}
+float loose(Seat f,float e,vec2 r){if(melt<=0.)return 0.;float ph=fract(time*(.050+.022*f.S.w)+f.S.z*7.3+f.S.y),in_=smoothstep(.0,.45,f.home);
+  float o=in_>=1.?0.:smoothstep(0.,.05,melt)*step(fract(f.S.y*7.7+f.S.w*3.1+floor(time*(.050+.022*f.S.w)+f.S.z*7.3+f.S.y)*.618),melt*.55)*smoothstep(.0,.16,ph-.30-.10*e-.05*r.x)*(1.-smoothstep(.0,.20,ph-.66-.12*(1.-e)-.06*r.y));
+  return mix(o,in_>0.?burst(f.p)*(.55+.45*r.x)*smoothstep(0.,.05,melt):0.,in_);}   // 基本は体の外でほどける
 `;
 export const DRAW_VS = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;
 layout(location=0) in vec4 R;layout(location=1) in float Q;out vec4 col;${SCHOOL}
 void main(){
-  int id=fine==1?int(Q):gl_InstanceID;bool star=id<heroes;vec4 rnd=h4(float(id*(fine==1?97:16)+gl_VertexID)*.37+.11+float(fine)*.19);float u=clamp((time-R.z)/R.w*1.4-.4*rnd.x,0.,1.);
-  Fish f=fish(u<.5?R.x:R.y,star);if(f.go<=.01){gl_Position=vec4(2.,2.,2.,1.);return;}vec3 wp=f.p;float tone=f.tone,sh=f.sh,d0=distance(f.c,eye),lod=smoothstep(reach,reach*.7,d0),air=0.;
+  int id=fine==1?int(Q):gl_InstanceID;bool star=id<heroes;vec4 rnd=h4(float(id*(fine==1?97:16)+gl_VertexID)*.37+.11+float(fine)*.19);
+  // 組み変わる束は、3段で移る。元の魚がいわしに分かれる、いわしのまま次の魚の形に並ぶ、1匹の姿になじむ。u は束ごとに少しずつずれる
+  float u=clamp((time-R.z)/R.w*1.4-.4*h4(float(id)*1.73+.3).x,0.,1.),k=smoothstep(.32,.68,u);
+  // 画面の外の束は、ここでやめる
+  if(intro>INTRO&&(u<=0.||u>=1.)){vec4 e=VP*vec4(at(tp,int(u<.5?R.x:R.y)>>7).xyz,1.);if(e.w<-.25||abs(e.x)>max(e.w,0.)+1.2/as||abs(e.y)>max(e.w,0.)+1.2){gl_Position=vec4(2.,2.,2.,1.);return;}}
+  Seat f=seatOf(k<.5?R.x:R.y);if(f.go<=.01){gl_Position=vec4(2.,2.,2.,1.);return;}
+  float ja=k<.5?.5*smoothstep(.0,.32,u):.5*(1.-smoothstep(.68,1.,u));Look o=look(f,f.kd==0?0.:max(f.j,ja),rnd,star);vec3 ctr=f.p;
+  if(k>0.&&k<1.){Seat g=seatOf(k<.5?R.y:R.x);Look h=look(g,g.kd==0?0.:max(g.j,.5),rnd,star);float m=k<.5?k:1.-k;vec4 T=h4(float(id)*2.31+.7)-.5;o.p=mix(o.p,h.p,m)+T.xyz*vec3(.02,.05,.05)*k*(1.-k)*4.;o.c=mix(o.c,h.c,m);o.a=mix(o.a,h.a,m);o.e=mix(o.e,h.e,m);ctr=mix(ctr,g.p,m);}
+  vec3 wp=o.p,c=o.c;float d0=distance(ctr,eye),lod=smoothstep(reach,reach*.7,d0),air=0.,L=sqrt(o.a)*px/.053/d0;
   // 1束が画面で占める広さから、細かい粒を何個足すかを決める。粒は2〜3画素の大きさのまま、近い魚ほど数が増える
-  float many=f.kd==0?1.:f.kd==1?4.:f.kd==2?10.:25.,Lp=f.s*px/.053/d0,dn=clamp(Lp*Lp*.040/many-14.,0.,mix(dense.x,dense.y,smoothstep(dense.z,dense.z*.7,d0)))*lod;
+  float dn=clamp(L*L*.085-10.,0.,mix(dense.x,dense.y,smoothstep(dense.z,dense.z*.7,d0)))*lod,big=smoothstep(8.,40.,L*1.6);
   if(fine==1&&float(gl_VertexID)>=dn){gl_Position=vec4(2.,2.,2.,1.);return;}
-  // 粒が体を離れて雲になり、次の持ち場で、また魚の形になる
-  vec3 q=rnd.yzw*2.-1.;q*=pow(rnd.w,.3)/max(length(q),.2);q+=.35*sin(time*vec3(1.1,1.4,1.7)+rnd.wyz*40.);
-  if(u>0.&&u<1.){Fish g=fish(u<.5?R.y:R.x,star);float k=u*u*(3.-2.*u);air=4.*u*(1.-u);k=u<.5?k:1.-k;wp=mix(wp,g.p,k);tone=mix(tone,g.tone,k);wp+=q*air*(.014+.50*max(f.s,g.s));}
-  // さらに寄ると、近くの魚が1匹ずつ、頭から粒にほどけて流れ、また同じ魚に戻る
-  float o=loose(f,d0,.5-f.M.x,rnd.yz);if(o>0.){vec3 fl=vec3(sin(wp.y*9.+time*.7+f.S.x*9.),sin(wp.z*9.+time*.6),sin(wp.x*8.-time*.8));wp+=(q*(.10+.60*f.s)*(.35+.9*rnd.x)+fl*.030+vec3(-.05,.02,0.)*rnd.z)*o*o;air=max(air,o);}
+  // 近くの魚が1匹ずつ、頭から粒にほどけて流れ、また同じ魚に戻る
+  float lo=loose(f,fract(float(f.sl)*.31),rnd.yz)*(1.-min(1.,9.*u*(1.-u)));if(lo>0.){vec3 q=rnd.yzw*2.-1.;q*=pow(rnd.w,.3)/max(length(q),.2);q+=.35*sin(time*vec3(1.1,1.4,1.7)+rnd.wyz*40.);
+    vec3 fl=vec3(sin(wp.y*9.+time*.7+f.S.x*9.),sin(wp.z*9.+time*.6),sin(wp.x*8.-time*.8));wp+=(q*(.10+.60*sqrt(o.a)*1.6)*(.35+.9*rnd.x)+fl*.030+vec3(-.05,.02,0.)*rnd.z)*lo*lo;air=lo;}
   // 開いた時だけ: 字の粒が、すぐ近くの粒どうしで集まって、その場で魚になる
-  float ik=0.;if(intro<INTRO){int o=seat(f.id);vec4 g=mark(o),e=mark(o+int((rnd.x-.5)*each*many));vec2 q=e.xy+(rnd.yz-.5)*e.z;
+  float ik=0.;if(intro<INTRO){int o=seat(f.id);float many=f.kd==0?1.:f.kd==1?4.:f.kd==2?10.:25.;vec4 g=mark(o),e=mark(o+int((rnd.x-.5)*each*many));vec2 q=e.xy+(rnd.yz-.5)*e.z;
     vec3 G=gc+gx*q.x+gy*q.y;float k=clamp((intro-goAt(g.xy,f.S.w)+.55-.5*rnd.w)/(.75+.35*rnd.y),0.,1.),m=k*k*(3.-2.*k);
     wp=mix(G,wp,m)+(rnd.wyz-.5)*.055*sin(k*3.1416);ik=1.-smoothstep(.35,1.,k);}
-  gl_Position=VP*vec4(wp,1.);float d=length(wp-eye);float ty=floor(f.M.w*.25),k=f.M.w-ty*4.-1.;bool e=ty>.5&&ty<1.5;
-  // 粒は透けて見えるので、向こう側の粒は、手前に見えている面の色にそろえる。上から見れば背だけ、下から見れば腹だけになる
-  if(ty<.5&&f.sp!=3&&k>-.97){vec3 v=normalize(eye-f.c);float vu=dot(v,f.u),q0=k*vu+sqrt(max(0.,1.-k*k))*sign(f.M.z)*dot(v,f.w);if(q0<0.)k-=2.*q0*vu;}
-  if(f.sp==3&&ty<.5)k=abs(k)*(dot(f.u,eye-f.c)>0.?1.:-1.);
-  // 1匹ずつの色。背は暗く、腹は白い
-  vec3 c=mix(mix(ink,mid,smoothstep(.25,.9,k)*.42),mix(mid,pale,.25+.6*tone),smoothstep(.0,-.35,k));c=mix(c,pale,smoothstep(.35,.75,tone)*(k>.45?.45:1.));
-  c=mix(c,mix(mix(ink,mid,.45),mix(bg,pale,.45),tone),.6*f.core);
-  float big=smoothstep(8.,40.,Lp);   // マンタは、見えている面の色にそろえる
-  // 明るさのばらつきは粒ごとより魚ごとに大きくして、混み合っていても1匹ずつ見分けられるようにする
-  float own=f.S.z*f.S.z;vec3 near=mix(mix(ink,mid,.04+.62*own+.12*rnd.y),mix(pale,mix(mid,bg,.8),.45*f.S.w),smoothstep(.22,-.22,k+.12*(rnd.z-.5)));near=mix(near,mix(mid,bg,.35+.3*own),smoothstep(.20,.03,abs(k-.12))*.6);if(ty>1.5)near=mix(mix(ink,mid,.35+.6*own),mix(mid,bg,.55),.5*rnd.w*rnd.w);c=mix(c,near,big*.85);
-  // 1匹が画面で小さいうちは、群れ全体が1頭の体の色に見える。見える大きさだけで決める
-  c=mix(skin(tone,sh),c,clamp(big+.06,0.,1.));
-  if(star)c=mix(c,mix(hero,vec3(1.),smoothstep(.0,-.4,k)),.25+.75*big);
-  if(e)c=mix(c,k<0.?ink:pale,.95*max(big,.2));c=mix(c,mix(pale,bg,.25+.5*rnd.x),air*.35*big);
-  c=mix(c,word,ik);c*=.95+.10*rnd.y;
+  gl_Position=VP*vec4(wp,1.);float d=length(wp-eye);c=mix(c,mix(pale,bg,.25+.5*rnd.x),air*.35*big);c=mix(c,word,ik);c*=.95+.10*rnd.y;
   float fg=max(smoothstep(fog.x,fog.y,d),veil*(1.-ik)*(star?.5:1.));fg=mix(fg,1.-(.20+.48*(1.-smoothstep(8.,15.,d)))*min(1.,f.go),f.out_);col=vec4(mix(c,sea(gl_Position.xy/gl_Position.w*vec2(as,1.),bg,mid),fg),1.);
-  float fit=f.s*sqrt(.26*.80/(many*(dn+16.)))/.053;gl_PointSize=clamp(px*fit/d*(.82+.36*rnd.w)*(e?1.7:1.)*(1.-.35*air*big)*(fine==1?smoothstep(dn,dn*.8,float(gl_VertexID)):1.)*smoothstep(.02,.14,d),fine==1?0.:1.,24.);}`.replace('INTRO', '8.');
+  float fit=sqrt(o.a*.26*.80/(dn+16.))/.053;gl_PointSize=clamp(px*fit/d*(.82+.36*rnd.w)*(1.+.7*o.e)*(1.-.35*air*big)*(fine==1?smoothstep(dn,dn*.8,float(gl_VertexID)):1.)*smoothstep(.02,.14,d),fine==1?0.:1.,24.);}`.replace(/INTRO/g, '8.');
 // 字を点の集まりにする。glyphs は1文字ずつの { ch, x, y, s }(画面の px。x,y は字の中心、s は字の大きさ)。w,h は画面の大きさ
 export function letters(glyphs, w, h, font) {
   const x0 = Math.min(...glyphs.map(g => g.x - g.s * .56)), x1 = Math.max(...glyphs.map(g => g.x + g.s * .56)), y0 = Math.min(...glyphs.map(g => g.y - g.s * .56)), y1 = Math.max(...glyphs.map(g => g.y + g.s * .56));
@@ -438,7 +446,7 @@ export const fishSize = n => .062 * Math.pow(60000 / Math.min(n, 60000), .4);   
 // ---- 魚の分裂と合体 ----
 // 粒の束の数はずっと同じ。魚は束を1、4、10、25個のどれかだけ持ち、大きさが決まる。
 // 泳ぎ手(計算の中の1匹)には、束を持たない空きもある。分かれる時は近くの空きへ束を配り、合わさる時は近くの魚の束を1匹に集める
-export const SZ = [1, 4, 10, 25], PER = 1.18, CHUNK = 8000, SPAN = 2.8;
+export const SZ = [1, 4, 10, 25], PER = 1.18, CHUNK = 8000, SPAN = 7;
 // 大きい魚の粒を、体の場所ごとに c 組へ分ける。1組が、ばらけた時のいわし1匹になる。各組の先頭は、その組のまん中の粒
 export function pieces(sp, c, each) {
   const p = fishPoints(c * each, sp); if (c === 1) return p; const cols = c === 4 ? 2 : 5, rows = c / cols, wide = rows * each, id = Array.from({ length: c * each }, (_, i) => i).sort((a, b) => p[a * 4] - p[b * 4]), o = new Float32Array(c * each * 4); let k = 0;

@@ -6,7 +6,7 @@
 // 人が触っている間は、触った項目だけを止め、REST 秒たったら、その位置と向きから続ける
 export const REST = 6;
 // 近さの1周。to: 行き先、go: 移る秒数、stay: とどまる秒数
-export const LOOP = [{ to: 0, go: 10, stay: 22 }, { to: .66, go: 6, stay: .2 }, { to: .30, go: 4, stay: 11 }];
+export const LOOP = [{ to: 0, go: 10, stay: 22 }, { to: .52, go: 6, stay: .2 }, { to: .30, go: 4, stay: 11 }];
 // 向き。yaw は横(0 で真横、正で頭のほう、3.14 で反対側の真横)、pit は上下(正で上から)、roll は画面の傾き
 export const VIEWS = [
   { yaw: .10, pit: .08, roll: .42 },     // 真横
