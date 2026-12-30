@@ -25,7 +25,9 @@
 
 /* 下までの余白と、名前が崩れる間の色 */
 .whale.deep{box-shadow:0 100vh 0 #1c1246;transition:background 2.5s,box-shadow 2.5s}.whale.deep.opening{background:#a18af6;box-shadow:0 100vh 0 #a18af6}
-/* ホームだけ縦にスクロールできるようにする。/ar は今までどおり動かない */
-html.whale-home{overflow:hidden auto}html.whale-home body{overflow:visible}
+/* ホームは1画面で、スクロールしない。戻す時は html.whale-home{overflow:hidden auto}html.whale-home body{overflow:visible} */
+html.whale-home,html.whale-home body{overflow:hidden;overscroll-behavior:none}
 .whale .panel{min-height:0}
 .whale.plain .way{height:100vh}
+/* スクロールしない1画面。見えている高さにぴったり合わせ、上下に引っ張っても動かさない */
+.whale.fixed{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none}.whale.fixed .sea{position:absolute;inset:0;height:auto}.whale.fixed .way{position:absolute;inset:0;height:auto;margin:0;touch-action:pinch-zoom}

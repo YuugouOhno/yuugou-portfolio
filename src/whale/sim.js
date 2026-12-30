@@ -61,7 +61,7 @@ uniform sampler2D tg;uniform float intro;uniform vec3 gc,gx,gy,line;
 vec4 h4(float n){vec4 p=fract(n*vec4(.1031,.1030,.0973,.1099));p+=dot(p,p.wzxy+33.33);return fract((p.xxyz+p.yzzw)*p.zywx);}
 int seat(int k){return (k*40503)&131071;}
 vec4 mark(int i){i=clamp(i,0,131071);return texelFetch(tg,ivec2(i&511,i>>9),0);}
-float goAt(vec2 q,float r){vec2 a=q*7.3;float n=sin(a.x+1.7*sin(a.y*.8+1.))+sin(a.y*1.3+1.4*sin(a.x*1.1+2.));return 1.1+3.3*clamp(dot(q,line.xy)+line.z,0.,1.)+.26*(n+2.)*.5+.34*r;}
+float goAt(vec2 q,float r){vec2 a=q*7.3;float n=sin(a.x+1.7*sin(a.y*.8+1.))+sin(a.y*1.3+1.4*sin(a.x*1.1+2.));return 1.+1.7*clamp(dot(q,line.xy)+line.z,0.,1.)+.26*(n+2.)*.5+.34*r;}
 `;
 // 奥の群れの帯。k 番目の帯の芯の場所。帯はクジラを囲む筒のまわり全部に固定で置く。どの向きから見ても奥に見え、向きが変わっても入れ替わらない
 const BANDS = 22, STREAM = `const float BANDS=${BANDS}.,L=9.;
@@ -86,6 +86,8 @@ precision highp float;precision highp int;precision highp sampler2D;
 layout(location=0) in vec4 P; // xyz, 色
 layout(location=1) in vec4 V; // xyz, 所属+離れ具合
 layout(location=2) in vec4 S; // 個体差
+layout(location=3) in vec4 T0; // 始まりで行く先。xyz: 体の中の場所(ひれは、その中の持ち場)、w: 部位 + 4*群れの番号 + 群れの中の順番(小数部)
+uniform float opens;uniform vec4 arc[8],home[8];uniform vec3 goal[8]; // goal: 字の中での、その群れのまん中。 始まりの群れ。arc: 回り込む向きと、泳ぎ始める時刻。home: 列を作る場所と、体に入るまでの秒数
 uniform sampler2D grid,cnt;uniform float time,dt,hold,rho0;uniform vec4 want;uniform float cdf[17];uniform vec3 ro,rd;uniform float push,flow,live;uniform vec4 foc; // live: 自由に動き回っている魚の割合。残りは形をきれいに作って泳ぐ。foc: カメラが寄っている所と、そこをほどく強さ
 out vec4 oP;out vec4 oV;${BODY}${GRID}${NOISE}${NAME}${TURNS}
 ${STREAM}uniform vec4 evt,evk;uniform float leave;uniform vec3 mid_,cz; // evt: 離れる所の中心と広さ。evk: 帯の番号、離れる強さ、入る強さ、入ってくる場所
@@ -94,10 +96,23 @@ vec4 cell(vec3 c){float z=c.z-.5;int i=int(floor(z));return mix(slice(c.xy,i),sl
 vec3 cn(int k){return texelFetch(cnt,ivec2(k,0),0).rgb+texelFetch(cnt,ivec2(k,1),0).rgb+texelFetch(cnt,ivec2(k,2),0).rgb+texelFetch(cnt,ivec2(k,3),0).rgb;}
 // 体に入ると0から1へ、離れると1から0へ、2.3秒ほどかけて進む。to が負なら今のまま。P.w の32の位に、64段で持つ
 float split(float w,float to,float r){float j=floor(w/32.);if(to<0.)return j;return to>.5?min(j+floor(dt*56.+r),255.):max(j-floor(dt*36.+r),0.);}   // ばらけるのに約4.5秒、集まるのに約7秒
+// 始まりの道。A: 字の中の場所、r0: 魚になった時刻、k: 群れの番号
+// 1. 字がほどけた魚は、群れごとに、クジラのまわりの別々の場所へ下がりながら、前後に細長い群れになる。 2. 前の魚から順に前へ泳ぎ、体に入る
+// 泳ぎ始める時刻。ほかの群れを待たず、自分の群れがほどけたらすぐ、前の魚から順に向かう
+float setoff(float r0,int k){return max(arc[k].w,r0+.15)+fract(T0.w)*1.6;}
+vec3 way(vec3 A,float r0,int k,float ti,float tm){float lag=fract(T0.w),a=clamp((ti-setoff(r0,k))/home[k].w,0.,1.),s=mix(a,a*a*(3.-2.*a),.8),w=smoothstep(0.,2.3,ti-r0),f=float(k);int pt=int(T0.w)&3;
+  vec3 B=bend(pt==0?T0.xyz:spot(pt,T0.xy,tm),tm),X=vec3(1.,0.,0.),e=S.wxy+S.yzw-1.;float x=1.-2.*lag,thin=sqrt(max(.06,1.-x*x)),wy=sin(x*2.3+ti*1.25+f*2.1),wz=cos(x*1.9+ti*1.05+f*1.3);
+  // 列。まん中が太く、前後が細い。頭から尾へゆるい波が通る
+  vec3 C=home[k].xyz+vec3(x*.56+.05*sin(ti*.6+f*1.9)+e.x*.06,(e.y*.145+.30*dot(A-goal[k],vec3(0.,1.,0.)))*thin+.045*wy,e.z*.19*thin+.05*wz);
+  vec3 D=mix(A,C,w)+vec3(0.,.10,.12)*sin(3.1416*w)*sin(f*2.4+vec3(0.,1.,2.));
+  float s2=s*s,s3=s2*s;return D*(2.*s3-3.*s2+1.)+(X*.55+arc[k].xyz)*(s3-2.*s2+s)+B*(3.*s2-2.*s3)+(X*1.15-arc[k].xyz*.5)*(s3-s2)+vec3(0.,.04*sin(s*6.+f+x),.05*cos(s*5.+f*2.+x))*4.*s*(1.-s);}
 void main(){
   gl_Position=vec4(0.);
-  if(intro<INTRO){vec2 g=mark(seat(gl_VertexID)).xy;if(intro<goAt(g,h4(float(gl_VertexID)+.5).w)){vec3 at0=gc+gx*g.x+gy*g.y;
-    oP=vec4(at0,P.w);oV=vec4(0.,0.,0.,floor(V.w)+.22+.50*smoothstep(.25,.75,vn(at0*2.9+4.)));return;}}
+  if(opens>0.&&intro<20.){vec2 g=mark(seat(gl_VertexID)).xy;vec3 at0=gc+gx*g.x+gy*g.y;float r0=goAt(g,h4(float(gl_VertexID)+.5).w);int tw=int(T0.w);float pt=float(tw&3);
+    if(intro<r0){oP=vec4(at0,P.w);oV=vec4(0.,0.,0.,pt+.02);return;}
+    // 字がほどけた後: 群れごとに寄り集まり、1群れずつ、なめらかな道を泳いでクジラの体に入る。着いた魚から、いつもの泳ぎに移る
+    int k=tw>>2;float a=(intro-setoff(r0,k))/home[k].w;
+    if(a<1.){vec3 p1=way(at0,r0,k,intro,time),p2=way(at0,r0,k,intro+.05,time+.05);oV=vec4((p2-p1)/.05,pt+.02);float tn=mix(fract(P.w),.05+.88*S.y*S.y*S.y,1.-exp(-dt*1.6));oP=vec4(p1,tn+16.+32.*split(P.w,a>.2?1.:-1.,h31(S.xyz*311.+floor(time*60.)*.13)));return;}}
   vec3 p=P.xyz,v=V.xyz;int part=int(floor(V.w));
   // 奥の群れと行き来する魚。5 帯へ向かう、6 見えない所で待つ、7 帯から来る。小数部に、帯の番号と、その段の進み具合を持つ
   if(part>4){float q=fract(V.w)*22.5,k=floor(q),life=q-k,edge,drift;vec3 off=(S.zxy-.5)*vec3(1.2,.8,.8);vec3 fl=abc(p*1.3+vec3(0.,time*.2,S.y))*.10;float go=float(part);
@@ -186,7 +201,7 @@ void main(){
   else if(part==1)tone=.06+.10*S.y+.55*smoothstep(-.1,-.6,n.y);
   else tone=.62+.30*S.y-.35*smoothstep(.2,.8,n.y);
   tone=mix(.05+.9*S.y*S.y*S.y,tone,smoothstep(.22,.03,sd));
-  tone=mix(fract(P.w),tone,1.-exp(-dt*mix(7.,2.2,lv)));shade=mix(.5,shade,smoothstep(.16,.03,sd));
+  tone=mix(fract(P.w),tone,1.-exp(-dt*mix(intro<14.?1.8:7.,2.2,lv)));shade=mix(.5,shade,smoothstep(.16,.03,sd));
   // 体の中では、どの魚も一番小さい魚になっている。大きい魚のヒレが体から突き出ないように。
   // 合流する時: 半分は、まだ外にいるうちにばらけて、小さい魚の群れになって入る。残りは、体に触れる所でばらける
   // 出てくる時: 小さい魚のまま出て、体から離れた所で集まり、大きい魚になる。集まる所は魚ごとにちがう
@@ -472,6 +487,32 @@ function rawPoints(n, sp) {
       else { let x, k = 0; do { x = .5 - .82 * r(); } while (r() * h(.2) > h(x) && ++k < 50); body(x, Math.sin((r() - .5) * 3.1416), r() < .5 ? 1 : -1); } } }
   const e = out.splice(0, TINY), eyes = out.splice(0, 2); for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return new Float32Array([...e, ...eyes, ...out].slice(0, n).flat());
+}
+// 始まりの行き先を決める。字の中の左右と上下の順番を保ったまま、クジラの体へ割り当てるので、道が交差しない
+// 群れの分け方、回り込む向き、泳ぎ出す順番は、開くたびに変わる。dots: letters の点、cam: 始まりのカメラ、sign: 字の置き場所
+export function opening(n, dots, cam, sign, line, R = Math.random) {
+  const at = i => ((i * 40503) & 131071) * 4, dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], goal = new Float32Array(n * 4), px = new Float32Array(n), py = new Float32Array(n), gx = new Float32Array(n), gy = new Float32Array(n), part = new Uint8Array(n), rest = new Float32Array(n * 3), aim = new Float32Array(24);
+  const wide = (A, t) => { let i = 0; while (i < K - 2 && t > T[i + 1]) i++; return A[i] + (A[i + 1] - A[i]) * (t - T[i]) / (T[i + 1] - T[i]); };
+  for (let i = 0; i < n; i++) { const o = i * 4, u = R(), a = R(), b = R(); let q, k = u < PARTS[0] ? 0 : u < PARTS[0] + PARTS[1] ? 1 : u < 1 - PARTS[3] ? 2 : 3; part[i] = k;
+    if (k === 0) { let c = 0; while (c < 15 && a > CDF[c + 1]) c++; const t = (c + (a - CDF[c]) / (CDF[c + 1] - CDF[c])) / 16, th = b * 6.2832, d = 1 - .02 - .22 * R() ** 3, y = Math.cos(th) * wide(Math.cos(th) > 0 ? TOP : BOT, t) * d; q = [1 - 2 * t, y, Math.sin(th) * wide(WID, t) * d]; goal.set(q, o); }
+    else { goal[o] = a; goal[o + 1] = b; if (k === 1) { const s = b * 2 - 1, m = Math.abs(s) ** 1.12; q = [-.865 - .285 * m ** 1.35 - (.25 * (1 - m ** 1.9) + .018) * (.04 + .92 * a), .035 + .06 * m, Math.sign(s) * m * .45]; } else { const c = b ** 1.18, sd = k === 2 ? 1 : -1; q = [.40 - .34 * c + (a - .5) * .1, -.135 - .43 * c, sd * (.165 + .47 * c)]; } }
+    rest.set(q, i * 3); px[i] = dot3(q, cam.x); py[i] = dot3(q, cam.y); gx[i] = dots[at(i)]; gy[i] = dots[at(i) + 1]; }
+  // 左から順に細い列へ分け、列の中は上から順に組にする
+  const sort = (v, l) => { const key = new Float64Array(l.length); for (let i = 0; i < l.length; i++) key[i] = Math.floor((v[l[i]] + 16) * 65536) * 131072 + l[i]; key.sort(); for (let i = 0; i < l.length; i++) l[i] = key[i] % 131072; return l; };
+  const all = () => Int32Array.from({ length: n }, (_, i) => i), from = sort(gx, all()), to = sort(px, all()), C = 56, out = new Float32Array(n * 4), size = Math.ceil(n / C);
+  // 群れの中心を、字の中から離れた所どうしになるように選ぶ
+  let x0 = 9, x1 = -9, y0 = 9, y1 = -9; for (let i = 0; i < n; i += 7) { x0 = Math.min(x0, gx[i]); x1 = Math.max(x1, gx[i]); y0 = Math.min(y0, gy[i]); y1 = Math.max(y1, gy[i]); }
+  const many = 5 + Math.floor(R() * 3), mid = []; while (mid.length < many) { let b = 0, bd = -1; for (let j = 0; j < 14; j++) { const i = Math.floor(R() * n), d = Math.min(9, ...mid.map(m => (gx[m] - gx[i]) ** 2 + (gy[m] - gy[i]) ** 2)) * (.6 + .8 * R()); if (d > bd) { bd = d; b = i; } } mid.push(b); }
+  const f1 = 2 + R() * 3, f2 = R() * 9, box = mid.map(() => [9, -9, 0, 0, 0]), team = new Uint8Array(n), span = Math.max(x1 - x0, y1 - y0);
+  for (let i = 0; i < n; i++) { const x = gx[i] + span * (.035 * Math.sin(gy[i] * f1 * 3 + f2) + .05 * (R() + R() - 1)), y = gy[i] + span * (.035 * Math.sin(gx[i] * f1 * 2.6 + f2 * 2) + .05 * (R() + R() - 1)); let b = 0, bd = 1e9; for (let k = 0; k < many; k++) { const m = mid[k], d = (gx[m] - x) ** 2 + (gy[m] - y) ** 2; if (d < bd) { bd = d; b = k; } } team[i] = b; const q = box[b]; q[0] = Math.min(q[0], gx[i]); q[1] = Math.max(q[1], gx[i]); q[2] += gx[i]; q[3] += gy[i]; q[4]++; }
+  for (let c = 0; c < C; c++) { const a = c * size, b = Math.min(n, a + size); if (a >= b) break; const l = sort(gy, from.slice(a, b)), m = sort(py, to.slice(a, b)); for (let j = 0; j < l.length; j++) { const i = l[j], g = m[j], o = i * 4, k = team[i], q = box[k]; for (let e = 0; e < 3; e++) aim[k * 3 + e] += rest[g * 3 + e] / q[4]; let p = part[g]; out.set(goal.subarray(g * 4, g * 4 + 3), o); if (p && i < ONLY + SEATS.length) { p = 0; out.set([.3 - .6 * R(), -.05, .08 - .16 * R()], o); }
+    out[o + 3] = p + 4 * k + Math.min(.98, .82 * (q[1] - gx[i]) / Math.max(1e-3, q[1] - q[0]) + .14 * R()); } }
+  // 群れごとの列の場所。クジラのまわりを等分した向きに1つずつ置くので、重ならない。x は、入る体の場所より少し後ろ
+  const arc = new Float32Array(32), home = new Float32Array(32), from_ = new Float32Array(24), turn = R() * 6.2832, side = R() < .5 ? 1 : -1, step = many === 5 ? 2 : many === 6 ? 5 : 3;
+  box.map((q, k) => [aim[k * 3], k]).sort((a, b) => a[0] - b[0]).forEach(([ax, k], j) => { const q = box[k], X = q[2] / Math.max(1, q[4]), Y = q[3] / Math.max(1, q[4]), th = turn + side * (j * step % many + (R() - .5) * .35) * 6.2832 / many, rad = .85 + .3 * R();
+    const hy = Math.sin(th) * .60 * rad, hz = Math.cos(th) * .72 * rad + .10; home.set([Math.max(-.78, ax - .34 - .25 * R()), aim[k * 3 + 1] * .5 + hy, hz, 3.7 + R() * .7], k * 4); arc.set([0, hy * .5, hz * .5], k * 4);
+    for (let e = 0; e < 3; e++) from_[k * 3 + e] = sign[0][e] + sign[1][e] * X + sign[2][e] * Y; arc[k * 4 + 3] = 1.4 + 1.7 * Math.min(1, Math.max(0, X * line[0] + Y * line[1] + line[2])) + .25 + R() * .4; });
+  return { goal: out, arc, home, aim: from_ };
 }
 export function seedFish(n) {
   let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const P = new Float32Array(n * 4), V = new Float32Array(n * 4), S = new Float32Array(n * 4);
