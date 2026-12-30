@@ -459,7 +459,7 @@ export function shoal(max, HERO) {
   // 大きさの組ごとの、目ざす数。big: 大きい魚の割合(0〜1)。大きい魚を合わせても、群れの9割まで
   const aim = big => { const w = want.share.map((v, k) => v * (1 + [0, .1, 1.5, 1.9][k] * big)), z = Math.min(1, .9 / (w[1] + w[2] + w[3] || 1)); return w.map((v, k) => k ? Math.round(Q * v * z / SZ[k]) + SEATS.filter(q => q[2] === k).length : 0); };
   const pace = n => { let s = 7919; while (n % s === 0) s += 2; return s; };
-  return { R, cnt, set want(v) { want = v; rush = 9; }, star: i => i * pace(N) % N, get fish() { return cnt[0] + cnt[1] + cnt[2] + cnt[3]; },
+  return { R, cnt, set want(v) { want = v; if (Q) rush = 12; }, star: i => i * pace(N) % N, get fish() { return cnt[0] + cnt[1] + cnt[2] + cnt[3]; },
     fit(n) { N = n; Q = Math.round(n * PER); const goals = aim(0); held.fill(null); busy.fill(0); cnt.fill(0); let p = 0, f = 0, step = 7919, hero = 0; while (n % step === 0) step += 2; const add = k => { const l = []; for (let j = 0; j < SZ[k]; j++) l.push(p++); let s = f++ * step % n; while (held[s]) s = f++ * step % n; if (hero) s = hero--; give(s, k, l, -99, SPAN); for (const q of l) R[q * 4] = R[q * 4 + 1]; };
       for (let i = 1; i < ONLY + SEATS.length; i++) { hero = i; add(i < ONLY ? 3 : SEATS[i - ONLY][2]); busy[i] = 1e12; } hero = 0; f = 0; for (let k = 3; k; k--) for (let i = goals[k] - cnt[k]; i > 0; i--) add(k); while (p < Q) add(0); return Q; },
     // 泳ぎ手が n 匹に減る分だけ、その魚の束を抜き、空いた番号へ後ろの束を詰める
@@ -473,7 +473,7 @@ export function shoal(max, HERO) {
       const big = c => { const x = d[c * 4], y = d[c * 4 + 1], z = d[c * 4 + 2], f = Math.sin(x * 3.1 - t * .23 + 1.7 * Math.sin(z * 2.3 + t * .11)) + Math.sin(y * 5.3 + x * 1.9 + t * .17 + 2); return Math.min(.97, Math.max(.03, .5 + .55 * f)); };
       const pick = (ok, up) => { for (let i = 0; i < 900; i++) { const c = Math.floor(Math.random() * count); if (busy[id[c]] <= t && d[v + c * 4 + 3] < 5 && ok(id[c]) && (big(c) > Math.random()) === up) return c; } return -1; };
       const times = x => Math.floor(x) + (Math.random() < x % 1 ? 1 : 0), len = () => SPAN * (.8 + Math.random() * .5);
-      { if (k === 3) rush = Math.max(0, rush - dt); const goal = Math.max(1, aim(big_)[k] * (1 + .35 * Math.sin(t * .11 + k * 2.1))), base = Math.max(goal, cnt[k] * .5) * dt * Math.max(rate, rush > 0 ? 3 : 0) / [0, 34, 26, 20][k], lean = cnt[k] / goal;      // 多い大きさは分かれやすく、少ない大きさは集まりやすい
+      { if (k === 3) rush = Math.max(0, rush - dt); const goal = Math.max(1, aim(big_)[k] * (1 + .35 * Math.sin(t * .11 + k * 2.1))), base = Math.max(goal, cnt[k] * .5) * dt * Math.max(rate, rush > 0 ? 1.6 : 0) / [0, 34, 26, 20][k], lean = cnt[k] / goal;      // 多い大きさは分かれやすく、少ない大きさは集まりやすい
         for (let i = times(base * Math.min(3, lean * lean)); i > 0; i--) { const c = pick(s => held[s] && kind[s] === k, false); if (c < 0) break; const s = id[c], idle = x => !held[x]; let seats = near(c, .05 + .02 * k, idle); if (seats.length < SZ[k] - 1) seats = near(c, .10 + .03 * k, idle); seats.unshift(s);
           const part = [SZ[k], 0, 0], num = () => part[0] + part[1] + part[2]; if (k > 1 && Math.random() < .4) { part[0] -= 4; part[1]++; } while (num() > seats.length && part[0] >= 4) { part[0] -= 4; part[1]++; } while (k > 2 && num() > seats.length && part[1] >= 2 && part[0] >= 2) { part[1] -= 2; part[0] -= 2; part[2]++; } if (num() > seats.length || num() < 2) continue;
           const l = take(s, t), dd = len(); let z = 0; for (let e = 2; e >= 0; e--) for (let g = part[e]; g > 0; g--) give(seats[z++], e, l.splice(0, SZ[e]), t, dd); }
