@@ -138,6 +138,7 @@ const VIEW = `<main class="whale">
   </div>
   <div class="way"></div>
   <h1 class="name">大野優剛<span> / YuugouOhno</span></h1>
+  <a class="about" href="/about">大野優剛について</a>
   <section class="panel" id="panel" aria-label="群れの調整" hidden>
     <fieldset><legend>動き。項目を動かすと、その値で固定します</legend><div class="seg" id="auto"></div></fieldset>
     ${DIALS.map(([k, name, , top]) => `<div class="hold"><label for="${k}">${name} <output id="${k}_v"></output></label><input id="${k}" type="range" min="0" max="${top}"></div>`).join('')}

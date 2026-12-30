@@ -4,93 +4,117 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YuugouOhno / 大野優剛</title>
-  <meta name="description" content="大野優剛のポートフォリオサイトです。" />
-  <meta name="keywords" content="大野優剛, YuugouOhno, ポートフォリオ" />
+  <title>大野優剛（おおの ゆうごう）| YuugouOhno</title>
+  <meta name="description" content="ソフトウェアエンジニア、大野優剛（おおの ゆうごう / Yuugou Ohno）のサイトです。数万匹の魚が集まって、1頭のクジラになって泳ぎます。" />
   <meta name="author" content="大野優剛" />
+  <link rel="canonical" href="https://yuugouohno.com/" />
+
+  <meta property="og:title" content="大野優剛（おおの ゆうごう）| YuugouOhno" />
+  <meta property="og:description" content="ソフトウェアエンジニア、大野優剛（おおの ゆうごう / Yuugou Ohno）のサイトです。数万匹の魚が集まって、1頭のクジラになって泳ぎます。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://yuugouohno.com/" />
+  <meta property="og:site_name" content="大野優剛 / YuugouOhno" />
+  <meta property="og:locale" content="ja_JP" />
+  <meta property="og:image" content="https://yuugouohno.com/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="数万匹の魚の群れが集まって、クジラの形で泳いでいる。大野優剛 / YuugouOhno" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/svg+xml" href="/icon.svg" />
   <meta name="theme-color" content="#a18af6" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" />
-  <link rel="canonical" href="https://yuugouohno.com/" />
 
-  <!-- OGP -->
-  <meta property="og:title" content="YuugouOhno / 大野優剛" />
-  <meta property="og:description" content="大野優剛のポートフォリオサイトです。" />
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://yuugouohno.com/" />
-  <meta property="og:site_name" content="YuugouOhno / 大野優剛" />
-  <meta property="og:locale" content="ja_JP" />
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="YuugouOhno / 大野優剛" />
-  <meta name="twitter:description" content="大野優剛のポートフォリオサイトです。" />
-
-  <!-- JSON-LD Structured Data for Search Engines and AI/LLM -->
+  <!-- 検索エンジン向けの、サイトと人物の情報 -->
   <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "Person",
-    "name": "大野優剛",
-    "alternateName": ["Yuugou Ohno", "YuugouOhno"],
-    "nationality": "Japanese",
-    "url": "https://yuugouohno.com/",
-    "image": "https://yuugouohno.com/icon.svg",
-    "description": "ソフトウェアエンジニア。早稲田大学 創造理工学術院 地球・環境資源理工学専攻 伊坪研究室所属。産総研GZRリサーチアシスタント。Next.js, React, TypeScript, WebGL, Three.js, Python, Laravel, AWS等のスキルを持つ。ReLU Branch、松濤会の主催者。",
-    "jobTitle": "ソフトウェアエンジニア",
-    "worksFor": [
-      {
-        "@type": "Organization",
-        "name": "ReLU Branch",
-        "url": "https://relu-branch.com/",
-        "description": "「地域に、新しい選択肢を。」をビジョンに掲げる団体。かつらおハッカソン（福島県葛尾村）を2023年・2024年・2025年と主催。学生エンジニアが地域課題解決に挑む。"
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://yuugouohno.com/#website",
+      "url": "https://yuugouohno.com/",
+      "name": "大野優剛 / YuugouOhno",
+      "alternateName": [
+        "大野優剛",
+        "YuugouOhno"
+      ],
+      "inLanguage": "ja",
+      "publisher": {
+        "@id": "https://yuugouohno.com/#person"
       }
-    ],
-    "affiliation": [
-      {
-        "@type": "EducationalOrganization",
-        "name": "早稲田大学 創造理工学術院 地球・環境資源理工学専攻 伊坪研究室",
-        "url": "https://itsubo-lab.env.waseda.ac.jp/"
-      },
-      {
-        "@type": "ResearchOrganization",
-        "name": "産総研ゼロエミッション国際共同研究センター（GZR）データ駆動型社会システム研究チーム",
-        "url": "https://www.gzr.aist.go.jp/teams/data-driven-smart-society-systems-research-team/"
-      }
-    ],
-    "knowsAbout": [
-      "Next.js", "React", "TypeScript", "WebGL", "Three.js",
-      "Python", "Laravel", "PHP",
-      "Supabase", "AWS Aurora",
-      "AWS Bedrock", "RAG", "AWS Amplify Gen2", "AWS S3", "AWS CloudFront", "Cloudflare",
-      "ライフサイクルアセスメント（LCA）", "環境評価"
-    ],
-    "memberOf": [
-      {
-        "@type": "Organization",
-        "name": "ReLU Branch",
-        "url": "https://relu-branch.com/"
-      },
-      {
-        "@type": "Organization",
-        "name": "松濤会",
-        "url": "https://shoto-kai.connpass.com/"
-      }
-    ],
-    "sameAs": [
-      "https://speakerdeck.com/yuugouohno",
-      "https://www.gzr.aist.go.jp/members/%E5%A4%A7%E9%87%8E-%E5%84%AA%E5%89%9B/",
-      "https://shibuya-qws.com/guesthousemukeappkaihatsu"
-    ]
-  }
-  </script>
+    },
+    {
+      "@type": "Person",
+      "@id": "https://yuugouohno.com/#person",
+      "name": "大野優剛",
+      "familyName": "大野",
+      "givenName": "優剛",
+      "alternateName": [
+        "大野 優剛",
+        "おおの ゆうごう",
+        "優剛",
+        "ゆうごう",
+        "Yuugou Ohno",
+        "YuugouOhno"
+      ],
+      "nationality": "Japanese",
+      "url": "https://yuugouohno.com/",
+      "image": "https://yuugouohno.com/og.jpg",
+      "description": "ソフトウェアエンジニア。Webアプリの開発と、機械学習を使った電力需要予測の研究をしてきた。福島県葛尾村の「かつらおハッカソン」を仲間と立ち上げた。",
+      "jobTitle": "ソフトウェアエンジニア",
+      "alumniOf": [
+        {
+          "@type": "CollegeOrUniversity",
+          "name": "早稲田大学",
+          "url": "https://www.waseda.jp/"
+        }
+      ],
+      "knowsAbout": [
+        "Next.js",
+        "React",
+        "TypeScript",
+        "WebGL",
+        "Three.js",
+        "Python",
+        "Laravel",
+        "PHP",
+        "Supabase",
+        "AWS",
+        "RAG",
+        "機械学習",
+        "電力需要予測",
+        "ライフサイクルアセスメント（LCA）"
+      ],
+      "memberOf": [
+        {
+          "@type": "Organization",
+          "name": "ReLU Branch",
+          "alternateName": "レルブランチ",
+          "url": "https://relu-branch.com/"
+        },
+        {
+          "@type": "Organization",
+          "name": "松濤会",
+          "url": "https://shoto-kai.connpass.com/"
+        }
+      ],
+      "sameAs": [
+        "https://github.com/YuugouOhno",
+        "https://speakerdeck.com/yuugouohno",
+        "https://www.wantedly.com/id/YuugouOhno",
+        "https://itsubo-lab.env.waseda.ac.jp/%E5%A4%A7%E9%87%8E-%E5%84%AA%E5%89%9B/"
+      ]
+    }
+  ]
+}
+</script>
 
 </head>
 
 <body>
-  <div id="app"><h1>大野優剛 / YuugouOhno</h1></div>
+  <div id="app"><h1>大野優剛 / YuugouOhno</h1><p><a href="/about">大野優剛について</a></p></div>
   <script type="module" src="/src/main.js"></script>
   <script src="https://magokoro-ai.com/magokoro-ai.js?tenant=yuugouohno" async></script>
 </body>

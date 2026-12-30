@@ -31,3 +31,5 @@ html.whale-home,html.whale-home body{overflow:hidden;overscroll-behavior:none}
 .whale.plain .way{height:100vh}
 /* スクロールしない1画面。見えている高さにぴったり合わせ、上下に引っ張っても動かさない */
 .whale.fixed{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none}.whale.fixed .sea{position:absolute;inset:0;height:auto}.whale.fixed .way{position:absolute;inset:0;height:auto;margin:0;touch-action:pinch-zoom}
+/* 経歴と実績のページへの小さいリンク */
+.whale .about{z-index:3;position:fixed;right:clamp(18px,4vw,56px);bottom:calc(clamp(20px,4vh,40px) + env(safe-area-inset-bottom) - 10px);padding:10px 0;color:#f3efff;font-size:14px;line-height:1.4;text-decoration:none;opacity:.85;transition:opacity 1.2s}.whale .about:hover{opacity:1;text-decoration:underline;text-underline-offset:.3em}.whale.opening .about{opacity:0;pointer-events:none}
