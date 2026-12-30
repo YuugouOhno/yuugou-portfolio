@@ -13,6 +13,7 @@
 .whale .cks{display:flex;flex-wrap:wrap;column-gap:20px}.whale .ck{align-items:center;gap:9px;padding:10px 0;justify-content:flex-start;cursor:pointer}.whale .ck input{width:20px;height:20px;margin:0;accent-color:var(--mint)}
 .whale fieldset{border:0;margin:0;padding:0}.whale legend{padding:0 0 4px;font-weight:700}
 .whale .seg{display:flex;gap:4px}
+.whale details{border-block:1px solid #ffffff2e;padding:8px 0}.whale summary{font-weight:700;cursor:pointer;padding:4px 0}.whale details p{margin:4px 0 10px;line-height:1.6}.whale details .hold{margin-bottom:6px}.whale .said{font-size:13px;user-select:all}
 .whale .seg button{flex:1;font:inherit;white-space:nowrap;color:#fff;background:#ffffff1f;border:0;border-radius:8px;padding:10px 0;cursor:pointer}.whale .seg button:hover{background:#ffffff33}
 .whale .seg button[aria-pressed=true]{background:var(--mint);color:var(--ink);font-weight:700}
 .whale .meter{margin:4px 0 0;line-height:1.5;font-variant-numeric:tabular-nums;white-space:pre}

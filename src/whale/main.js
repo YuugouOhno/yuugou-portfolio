@@ -5,7 +5,7 @@ const still = matchMedia('(prefers-reduced-motion:reduce)').matches, phone = Mat
 const COL = { bg: '#a18af6', ink: '#17122b', mid: '#5a45b8', pale: '#f3efff', hero: '#8dfbe0', word: '#17122b' };
 const SEAS = [{ far: 0, deep: 0, low: '#5a45b8' }, { far: 1, deep: .5, low: '#6a55cc' }, { far: 1, deep: 1, low: '#1c1246' }];  // 背景。無地、群れの海、深い海
 const LEVEL = [85000, 62000, 43000, 29000, 19000, 13000, 7500];                                  // 自動で軽くする段。泳ぎ手の数(8割ほどが魚になる)
-const HEROES = 5, DET = phone ? 80 : 128, NEAR = phone ? [600, 0, 0] : [2600, 0, 0];                             // ミントの魚の数。寄った時に1束を描く細かい粒の数。いちばん近い束と、その次に近い束の上限と、後者の粒の数
+const HEROES = 5, DET = phone ? 80 : 128, NEAR = phone ? [400, 1800, 28] : [2400, 8000, 40];                             // ミントの魚の数。寄った時に1束を描く細かい粒の数。いちばん近い束と、その次に近い束の上限と、後者の粒の数
 const FONT = '"Zen Kaku Gothic New","Hiragino Sans",sans-serif', blend = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 
@@ -15,7 +15,7 @@ function start(canvas) {
   const sh = (ty, src) => { const o = gl.createShader(ty); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
   const prog = (v, f, out) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, v)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, f)); if (out) gl.transformFeedbackVaryings(p, out, gl.SEPARATE_ATTRIBS); gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); return { p, u: new Proxy({}, { get: (o, k) => k in o ? o[k] : (o[k] = gl.getUniformLocation(p, k)) }) }; };
-  const sim = prog(S.SIM_VS, S.NOFS, ['oP', 'oV']), grid = prog(S.GRID_VS, S.GRID_FS), cnt = prog(S.CNT_VS, S.CNT_FS), draw = prog(S.DRAW_VS, S.DRAW_FS), dust = prog(S.DUST_VS, S.DRAW_FS), back0 = prog(S.BACK_VS, S.BACK_FS), far = prog(S.FAR_VS, S.DRAW_FS), body = prog(S.BODY_VS, S.BODY_FS);
+  const sim = prog(S.SIM_VS, S.NOFS, ['oP', 'oV']), grid = prog(S.GRID_VS, S.GRID_FS), cnt = prog(S.CNT_VS, S.CNT_FS), draw = prog(S.DRAW_VS, S.DRAW_FS), dust = prog(S.DUST_VS, S.DRAW_FS), back0 = prog(S.BACK_VS, S.BACK_FS), far = prog(S.FAR_VS, S.DRAW_FS);
   const f = S.seedFish(ROOM), buf = (d, u) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, d, u); return b; };
   const P = [buf(f.P, gl.DYNAMIC_COPY), buf(f.P, gl.DYNAMIC_COPY)], V = [buf(f.V, gl.DYNAMIC_COPY), buf(f.V, gl.DYNAMIC_COPY)], Sd = buf(f.S, gl.STATIC_DRAW);
   const vao = list => { const a = gl.createVertexArray(); gl.bindVertexArray(a); for (const [l, b, d] of list) { gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(l, d); } gl.bindVertexArray(null); return a; };
@@ -28,17 +28,21 @@ function start(canvas) {
     const b = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, b); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('framebuffer'); return { t, b, w, h }; };
   const G = S.G, g = target(G.nx * G.cols, G.ny * G.rows, gl.LINEAR), c = target(20, 4, gl.NEAREST);
   const sheet = (w, h, d) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); if (d) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.FLOAT, d); return t; };
-  const tp = sheet(512, ROOM / 512), tv = sheet(512, ROOM / 512), tm = sheet(1024, S.KINDS, S.fishModels()), tf_ = sheet(1024, Math.ceil(40 * S.KINDS * DET / 1024), S.fineModels(DET)), tb = (() => { const { W, H, o } = S.sheetOf(), x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, o); gl.generateMipmap(gl.TEXTURE_2D); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_MAX_LOD, 4], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return x; })(), tg = sheet(512, 256); let fence = null, many = 0, asked = 0, seat = 0, then = 0, gap = 0, turn = 0;
+  const tp = sheet(512, ROOM / 512), tv = sheet(512, ROOM / 512), tm = sheet(1024, S.KINDS, S.fishModels(DET)), tf_ = sheet(1024, Math.ceil(40 * S.KINDS * DET / 1024), S.fineModels(DET)), tg = sheet(512, 256); let fence = null, many = 0, asked = 0, seat = 0, then = 0, gap = 0, turn = 0;
   // 描く時に好きな泳ぎ手を読めるよう、計算の結果をテクスチャへ写す(GPUの中だけ)
   const copy = () => { [[tp, P], [tv, V]].forEach(([t, b], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, b[a]); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, Math.ceil(st.n / 512), gl.RGBA, gl.FLOAT, 0); }); gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null); };
   // 泳ぎ手の位置を待たずに読み戻す。使い道は2つ。カメラの近くの魚を選んで細かく描くことと、近くどうしの分裂と合体
-  const pick = () => { const c = st.cam, n = many; if (!c || st.near < .12) { st.fine = null; return; } const h = Math.tan(S.FOV / 2), [ex, ey, ez] = c.eye, X = c.x, Y = c.y, Z = c.z; by.fill(0); let k = 0;
-    for (let i = 0; i < n; i++) { const p = i * 4, x = all[p] - ex, y = all[p + 1] - ey, z = all[p + 2] - ez, f = -(x * Z[0] + y * Z[1] + z * Z[2]); if (f < .01 || f > st.reach) continue; if (Math.abs(x * X[0] + y * X[1] + z * X[2]) > f * h * c.as + .14 || Math.abs(x * Y[0] + y * Y[1] + z * Y[2]) > f * h + .14) continue; by[i] = f < st.rim ? 2 : 1; k++; }
-    st.close = k; const q = [0, 0], over = [0, 0], r = role.R; for (let j = 0; j < st.packs; j++) { const p = j * 4, b = Math.max(by[r[p] >> 7], by[r[p + 1] >> 7]); if (!b) continue; const g = 2 - b; if (q[g] === NEAR[g]) { over[g]++; continue; } const o = (g * NEAR[0] + q[g]++) * 5; list[o] = r[p]; list[o + 1] = r[p + 1]; list[o + 2] = r[p + 2]; list[o + 3] = r[p + 3]; list[o + 4] = j; }
-    const fit = (v, g, top) => over[g] ? v * Math.max(.6, Math.cbrt(NEAR[g] * .9 / (q[g] + over[g]))) : q[g] < NEAR[g] * .8 ? Math.min(top, v * 1.12) : v; st.edge = fit(st.rim, 0, 1.6); st.goal = Math.max(st.edge * 1.15, fit(st.reach, 1, 2.2)); st.fine = q;
-    gl.bindBuffer(gl.ARRAY_BUFFER, Lb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, list, 0, (NEAR[0] + q[1]) * 5); gl.bindBuffer(gl.ARRAY_BUFFER, null); };
+  // カメラに近い順に、細かい粒を足す束を選ぶ。足せる数から、足す範囲(edge と goal)を先に決める
+  const dist = new Float32Array(ROOM), tally = new Int32Array(260);
+  const pick = () => { const c = st.cam, n = many; if (!c || st.near < .12) { st.fine = null; return; } const h = Math.tan(S.FOV / 2), [ex, ey, ez] = c.eye, X = c.x, Y = c.y, Z = c.z; by.fill(0); dist.fill(9); tally.fill(0); let k = 0;
+    for (let i = 0; i < n; i++) { const p = i * 4, x = all[p] - ex, y = all[p + 1] - ey, z = all[p + 2] - ez, f = -(x * Z[0] + y * Z[1] + z * Z[2]); if (f < .01 || f > 2.56) continue; if (Math.abs(x * X[0] + y * X[1] + z * X[2]) > f * h * c.as + .14 || Math.abs(x * Y[0] + y * Y[1] + z * Y[2]) > f * h + .14) continue; dist[i] = Math.hypot(x, y, z); }
+    const r = role.R, far = p => Math.min(dist[r[p] >> 7], dist[r[p + 1] >> 7]); for (let j = 0; j < st.packs; j++) tally[Math.min(259, Math.floor(far(j * 4) * 100))]++;
+    let sum = 0, edge = 2.56, goal = 2.56; for (let b = 0; b < 256; b++) { sum += tally[b]; if (sum > NEAR[0] * .96 && edge > 2.5) edge = b / 100; if (sum > (NEAR[0] + NEAR[1]) * .96) { goal = b / 100; break; } }
+    st.edge = edge; st.goal = Math.max(goal, .05); if (!st.fine) { st.rim = edge; st.reach = st.goal * .5; } for (let i = 0; i < n; i++) if (dist[i] < goal) { by[i] = 1; k++; }
+    st.close = k; const q = [0, 0]; for (let j = 0; j < st.packs; j++) { const p = j * 4, d = far(p); if (d > goal) continue; const g = d < edge ? 0 : 1; if (q[g] === NEAR[g]) continue; const o = (g * NEAR[0] + q[g]++) * 5; list[o] = r[p]; list[o + 1] = r[p + 1]; list[o + 2] = r[p + 2]; list[o + 3] = r[p + 3]; list[o + 4] = j; }
+    st.fine = q; gl.bindBuffer(gl.ARRAY_BUFFER, Lb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, list, 0, (NEAR[0] + q[1]) * 5); gl.bindBuffer(gl.ARRAY_BUFFER, null); };
   const thin = () => { const n = Math.max(st.goalN, Math.floor(st.n - Math.max(8, st.n * st.dt * .21))); st.n = seat = n; st.packs = role.trim(n); gl.bindBuffer(gl.ARRAY_BUFFER, Rb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, role.R, 0, st.packs * 4); gl.bindBuffer(gl.ARRAY_BUFFER, null); };
-  const remake = () => { if (seat && seat === st.n && st.goalN < st.n && frame % 3 === 0) thin(); st.reach += (st.goal - st.reach) * .06; st.rim += (st.edge - st.rim) * .06; if (seat !== st.n) { seat = st.n; st.packs = role.fit(seat); gl.bindBuffer(gl.ARRAY_BUFFER, Rb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, role.R); gl.bindBuffer(gl.ARRAY_BUFFER, null); if (fence) { gl.deleteSync(fence); fence = null; } turn = 0; many = 0; st.fine = null; }
+  const remake = () => { if (seat && seat === st.n && st.goalN < st.n && frame % 3 === 0) thin(); st.reach = Math.min(st.goal, st.reach + (st.goal - st.reach) * .06); st.rim = Math.min(st.edge, st.rim + (st.edge - st.rim) * .06); if (seat !== st.n) { seat = st.n; st.packs = role.fit(seat); gl.bindBuffer(gl.ARRAY_BUFFER, Rb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, role.R); gl.bindBuffer(gl.ARRAY_BUFFER, null); if (fence) { gl.deleteSync(fence); fence = null; } turn = 0; many = 0; st.fine = null; }
     st.fish = role.fish;
     if (fence) { if (gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED) return; gl.deleteSync(fence); fence = null; many = asked; gl.bindBuffer(gl.COPY_READ_BUFFER, back); gl.getBufferSubData(gl.COPY_READ_BUFFER, 0, all, 0, many * 8); gl.bindBuffer(gl.COPY_READ_BUFFER, null); { let c = 0; for (let i = many * 4 + 3; i < many * 8; i += 32) if (all[i] >= 5) c++; st.apart = c * 8 / many; } pick();
       if (!st.remake || t < st.wait) return; turn = 6; gap = Math.min(t - then, .6); then = t; odd = !odd;
@@ -52,6 +56,7 @@ function start(canvas) {
     gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); };
   const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2');
   let a = 0, t = 0, frame = 0, q = null, odd = false, size = 0; const st = { near: 0, live: 0, grow: 0, melt: 0, foc: [0, 0, 0, 0], fine: null, close: 0, rim: .3, edge: .3, wide: 0, reach: .5, goal: .5, cam: null, dive: 0, veil: 0, twist: [-99, 0], evt: [0, 0, 0, 0], evk: [0, 0, 0, 0], leave: .25, apart: 0, n: 8000, goalN: 8000, dt: 0, size: 1, flow: 0, to: 0, ease: 5, remake: 1, packs: 0, fish: 0, cruise: .8, gpu: 0, travel: 0, wait: 2, intro: 99, back: 0 };
+  let cast = S.cast(S.CAST.map(c => c.n)); role.want = cast; st.cast = n => { cast = S.cast(n); role.want = cast; };   // 種類ごとの数を変える
   const put = d => { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tg); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, 256, gl.RGBA, gl.FLOAT, d.dots); st.line = d.line; };
   // 始まりの字は、開いた時のカメラの向きのまま海の中に残す
   st.name = (d, cam) => { const z = 1.1, h = Math.tan(S.FOV / 2) * (cam.D - z); put(d); st.intro = 0; st.wait = 5; st.sign = [cam.at.map((v, i) => v + cam.z[i] * z), cam.x.map(v => v * h), cam.y.map(v => v * h)]; };
@@ -75,11 +80,10 @@ function start(canvas) {
     gl.depthMask(false); gl.disable(gl.DEPTH_TEST); gl.bindVertexArray(empty); if (look.deep) { gl.useProgram(back0.p); paint(back0.u); gl.drawArrays(gl.TRIANGLES, 0, 3); } gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
     const show = look.far * Math.min(1, Math.max(0, (st.intro - 3) / 5));                    // 名前がほどけた後、奥からだんだん現れる
     if (show > 0) { const u = far.u; gl.useProgram(far.p); paint(u); gl.uniform1i(u.tm, 2); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tm); gl.uniformMatrix4fv(u.VP, false, cam.VP); gl.uniform3fv(u.eye, cam.eye); gl.uniform3fv(u.cz, cam.z); gl.uniform3fv(u.at, cam.at); gl.uniform1f(u.px, cam.px); gl.uniform1f(u.time, t); gl.uniform1f(u.show, show); gl.drawArraysInstanced(gl.POINTS, 0, S.TINY, Math.round(Math.min(72000, st.n * .9))); }
-    const school = u => { gl.uniform1f(u.cruise, st.cruise); gl.uniform1i(u.tp, 0); gl.uniform1i(u.tv, 1); gl.uniform1i(u.tm, 2); gl.uniform1i(u.heroes, HEROES * 25); gl.uniform1i(u.DET, DET); gl.uniform1i(u.tf, 4); gl.uniform1i(u.fine, 0); gl.uniform1f(u.veil, st.veil); gl.uniform1f(u.grow, st.grow); gl.uniform1f(u.melt, st.melt); gl.uniform1f(u.wide, st.wide); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tm); gl.uniform1f(u.sz, S.fishSize(st.n) * st.size); gl.bindVertexArray(packs); };
-    for (const pr of [dust, body, draw]) { const u = pr.u; gl.useProgram(pr.p); gl.uniformMatrix4fv(u.VP, false, cam.VP); gl.uniform3fv(u.eye, cam.eye); gl.uniform2fv(u.fog, cam.fog); gl.uniform1f(u.time, t); gl.uniform1f(u.px, cam.px * (pr === draw ? .053 : 1));
+    const school = u => { gl.uniform1f(u.cruise, st.cruise); gl.uniform1i(u.tp, 0); gl.uniform1i(u.tv, 1); gl.uniform1i(u.tm, 2); gl.uniform1i(u.heroes, HEROES * 25); gl.uniform1i(u.DET, DET); gl.uniform1i(u.tf, 4); gl.uniform1i(u.fine, 0); gl.uniform1fv(u.cum, cast.cum); gl.uniform1fv(u.lone, cast.lone); gl.uniform1f(u.veil, st.veil); gl.uniform1f(u.grow, st.grow); gl.uniform1f(u.melt, st.melt); gl.uniform1f(u.wide, st.wide); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tm); gl.uniform1f(u.sz, S.fishSize(st.n) * st.size); gl.bindVertexArray(packs); };
+    for (const pr of [dust, draw]) { const u = pr.u; gl.useProgram(pr.p); gl.uniformMatrix4fv(u.VP, false, cam.VP); gl.uniform3fv(u.eye, cam.eye); gl.uniform2fv(u.fog, cam.fog); gl.uniform1f(u.time, t); gl.uniform1f(u.px, cam.px * (pr === draw ? .053 : 1));
       paint(u);
       if (pr === dust) { gl.uniform1f(u.travel, st.travel); gl.bindVertexArray(empty); gl.drawArrays(gl.POINTS, 0, 1100); }
-      else if (pr === body) { school(u); gl.uniform1i(u.tb, 5); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, tb); gl.uniform2f(u.view, canvas.width, canvas.height); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, st.packs); }
       else { school(u); sign(u); gl.uniform3f(u.dense, NEAR[2], DET, st.rim); gl.uniform1f(u.reach, st.fine ? st.reach : 1e-4); gl.uniform1f(u.each, 131072 / Math.max(1, st.packs) * 2.4); gl.drawArraysInstanced(gl.POINTS, 0, S.TINY, st.packs); st.dots = st.packs * S.TINY + (st.fine ? st.fine[0] * DET + st.fine[1] * NEAR[2] : 0);
         if (st.fine) { gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, tf_); gl.uniform1i(u.fine, 1); gl.bindVertexArray(fines); gl.bindBuffer(gl.ARRAY_BUFFER, Lb); st.fine.forEach((n, g) => { const o = g * NEAR[0] * 20; gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 20, o); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, o + 16); if (n) gl.drawArraysInstanced(gl.POINTS, 0, g ? NEAR[2] : DET, n); }); gl.bindBuffer(gl.ARRAY_BUFFER, null); } } }
     gl.bindVertexArray(null);
@@ -92,7 +96,7 @@ function start(canvas) {
 }
 
 // 設定の項目。[名前の印, 画面での呼び方, 1のときの目盛り, 目盛りの上限]
-const DIALS = [['near', 'カメラの近さ', 100, 100], ['hold', 'クジラの形を保つ度合い', 100, 100], ['free', '泳ぎの自由さ', 100, 100], ['leave', '離れる魚の量', 100, 100], ['vary', '魚の姿と大きさの差', 100, 100], ['melt', '粒へのほどけ', 100, 100], ['mix', '分裂と合体の速さ', 100, 400], ['size', '魚の大きさ', 100, 180]];
+const DIALS = [['near', 'カメラの近さ', 100, 100], ['hold', 'クジラの形を保つ度合い', 100, 100], ['free', '泳ぎの自由さ', 100, 100], ['leave', '離れる魚の量', 100, 100], ['vary', '大きい魚の割合', 100, 100], ['melt', '粒へのほどけ', 100, 100], ['mix', '分裂と合体の速さ', 100, 400], ['size', '魚の大きさ', 100, 180]];
 const VIEW = `<main class="whale">
   <div class="sea">
   <canvas aria-label="魚の群れが集まって、大きなクジラの形で泳いでいる"></canvas>
@@ -103,6 +107,10 @@ const VIEW = `<main class="whale">
   <section class="panel" id="panel" aria-label="群れの調整" hidden>
     <fieldset><legend>動き。項目を動かすと、その値で固定します</legend><div class="seg" id="auto"></div></fieldset>
     ${DIALS.map(([k, name, , top]) => `<div class="hold"><label for="${k}">${name} <output id="${k}_v"></output></label><input id="${k}" type="range" min="0" max="${top}"></div>`).join('')}
+    <details><summary>生きものの数</summary><p>だいたいの数です。残りはすべて、いちばん小さいいわしになります。大きい魚は、クジラの体の中ではいわしに分かれています。</p>
+    <div class="seg" style="margin-bottom:10px"><button type="button" id="loose">クジラをほどいて見る</button></div>
+    ${S.CAST.map((c, i) => `<div class="hold"><label for="c${i}">${c.name} <output id="c${i}_v"></output></label><input id="c${i}" type="range" min="0" max="100"></div>`).join('')}
+    <div class="seg"><button type="button" id="cast0">はじめの数に戻す</button><button type="button" id="castc">数をコピー</button></div><p id="casts" class="said"></p></details>
     <fieldset><legend>背景</legend><div class="seg" id="back"></div></fieldset>
     <fieldset><legend>魚の数</legend><div class="seg" id="num"></div></fieldset>
     <p class="meter" id="meter" aria-live="off">計測中</p>
@@ -126,6 +134,13 @@ export function mount(root) {
   const ALL = ['near', 'hold', 'free', 'leave', 'vary', 'melt', 'mix', 'ang'], told = () => { const n = Object.keys(lock).length; root.querySelectorAll('#auto button').forEach((b, i) => b.setAttribute('aria-pressed', i ? n === ALL.length : !n)); };
   ['すべて自動', 'すべて止める'].forEach((t, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => { lock = i ? Object.fromEntries(ALL.map(k => [k, true])) : {}; told(); }; $('#auto').append(b); }); told();
   DIALS.forEach(([k, , unit]) => { dial(k, k === 'size' ? 1 : D[k].v); $('#' + k).oninput = e => { const v = e.target.value / unit; if (k !== 'size') { lock[k] = true; D[k].put(v); told(); } else w.size = v; dial(k, v); }; });
+  // 種類ごとの数。目盛りは、少ない数ほど細かく選べるようにする
+  let people = S.CAST.map(c => c.n); const round = v => v < 30 ? Math.round(v) : v < 300 ? Math.round(v / 5) * 5 : Math.round(v / 50) * 50, talk = () => S.CAST.map((c, i) => `${c.name} ${people[i].toLocaleString()}`).join('、');
+  const crowd = i => { $(`#c${i}_v`).textContent = people[i].toLocaleString() + '匹'; }, gather = () => { w.cast(people); $('#casts').textContent = talk(); };
+  S.CAST.forEach((c, i) => { const e = $('#c' + i), show = () => { e.value = Math.round(Math.sqrt(people[i] / c.top) * 100); crowd(i); }; show(); e.oninput = () => { people[i] = round((e.value / 100) ** 2 * c.top); crowd(i); gather(); }; e.reset = () => { people[i] = c.n; show(); }; }); $('#casts').textContent = talk();
+  $('#loose').onclick = () => { const v = !(lock.hold && D.hold.v < .4); if (v) { lock.hold = true; D.hold.put(.3); } else { delete lock.hold; D.hold.put(1); } $('#loose').textContent = v ? 'クジラに戻す' : 'クジラをほどいて見る'; told(); };
+  $('#cast0').onclick = () => { S.CAST.forEach((c, i) => $('#c' + i).reset()); gather(); };
+  $('#castc').onclick = e => { const b = e.target, say = t => { b.textContent = t; setTimeout(() => { b.textContent = '数をコピー'; }, 1800); }; (navigator.clipboard ? navigator.clipboard.writeText(talk()) : Promise.reject()).then(() => say('コピーしました'), () => { getSelection().selectAllChildren($('#casts')); say('下の文を選びました'); }); };
   // 9〜21秒ごとに不規則に、もう一方の泳ぎ方へ5秒かけて移る
   let turn = 9 + Math.random() * 5;
   const wander = () => { if (w.live < .3) { w.to = 0; turn = w.t; } else if (w.t > turn) { w.to = 1 - w.to; turn = w.t + 9 + Math.random() * 12; } };

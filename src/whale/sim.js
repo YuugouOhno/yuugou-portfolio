@@ -1,7 +1,6 @@
 // 魚の群れが泳いだ結果としてクジラになる。計算は全部GPU(WebGL2のtransform feedback)。
 // 座標はクジラと一緒に進む箱の中。頭が+x、上が+y。
 import { DRAWN, HX, drawnPoints } from './fish.js';
-export { sheetOf } from './fish.js';
 const K = 12, BEAT = 1.5;                                                       // 尾を1回打つのに約4.2秒
 export const T = [0, .03, .08, .16, .26, .38, .50, .62, .74, .86, .95, 1];
 export const TOP = [.012, .034, .056, .088, .124, .150, .156, .138, .102, .062, .042, .034];   // 平たい上あごから、なだらかな背へ
@@ -93,8 +92,8 @@ ${STREAM}uniform vec4 evt,evk;uniform float leave;uniform vec3 mid_,cz; // evt: 
 vec4 slice(vec2 xy,int z){z=clamp(z,0,GN.z-1);vec2 o=vec2(z%GC.x,z/GC.x)*vec2(GN.xy);xy=clamp(xy,vec2(.5),vec2(GN.xy)-.5);return textureLod(grid,(o+xy)/vec2(GN.xy*GC),0.);}
 vec4 cell(vec3 c){float z=c.z-.5;int i=int(floor(z));return mix(slice(c.xy,i),slice(c.xy,i+1),z-floor(z));}
 vec3 cn(int k){return texelFetch(cnt,ivec2(k,0),0).rgb+texelFetch(cnt,ivec2(k,1),0).rgb+texelFetch(cnt,ivec2(k,2),0).rgb+texelFetch(cnt,ivec2(k,3),0).rgb;}
-// 体に入ると0から1へ、離れると1から0へ、1.5秒ほどかけて進む。to が負なら今のまま。P.w の32の位に、64段で持つ
-float split(float w,float to,float r){float j=floor(w/32.);if(to<0.)return j;float s=floor(dt*42.+r);return to>.5?min(j+s,63.):max(j-s,0.);}
+// 体に入ると0から1へ、離れると1から0へ、2.3秒ほどかけて進む。to が負なら今のまま。P.w の32の位に、64段で持つ
+float split(float w,float to,float r){float j=floor(w/32.);if(to<0.)return j;float s=floor(dt*27.+r);return to>.5?min(j+s,63.):max(j-s,0.);}
 void main(){
   gl_Position=vec4(0.);
   if(intro<INTRO){vec2 g=mark(seat(gl_VertexID)).xy;if(intro<goAt(g,h4(float(gl_VertexID)+.5).w)){vec3 at0=gc+gx*g.x+gy*g.y;
@@ -188,8 +187,12 @@ void main(){
   else tone=.62+.30*S.y-.35*smoothstep(.2,.8,n.y);
   tone=mix(.05+.9*S.y*S.y*S.y,tone,smoothstep(.22,.03,sd));
   tone=mix(fract(P.w),tone,1.-exp(-dt*mix(7.,2.2,lv)));shade=mix(.5,shade,smoothstep(.16,.03,sd));
-  // 体に合流した魚は、ばらけて一番小さい魚になる。大きい魚のヒレが体から突き出ないように
-  oP=vec4(p,clamp(tone,0.,.98)+floor(shade*31.+.5)+32.*split(P.w,sd<.075&&away<.6?1.:sd>.125?0.:-1.,h31(S.xyz*311.+floor(time*60.)*.13)));oV=vec4(v,float(core&&part==0?4:part)+away);
+  // 体の中では、どの魚も一番小さい魚になっている。大きい魚のヒレが体から突き出ないように。
+  // 合流する時: 半分は、まだ外にいるうちにばらけて、小さい魚の群れになって入る。残りは、体に触れる所でばらける
+  // 出てくる時: 小さい魚のまま出て、体から離れた所で集まり、大きい魚になる。集まる所は魚ごとにちがう
+  float early=fract(S.x*17.3+S.w*5.1),back=early<.5?mix(.18,.34,early*2.):.075;bool home=away<.6&&h>.45;
+  float to=sd<.075&&away<.6||home&&sd<back?1.:sd>mix(.10,.26,fract(S.y*23.7+S.z*3.3))&&!home||sd>.40?0.:-1.;
+  oP=vec4(p,clamp(tone,0.,.98)+floor(shade*31.+.5)+32.*split(P.w,to,h31(S.xyz*311.+floor(time*60.)*.13)));oV=vec4(v,float(core&&part==0?4:part)+away);
   // 選ばれた所の魚が、まとまって奥の帯へ向かう。すでに体の外にいる魚は、広めに拾う
   if(evk.y>0.&&gl_VertexID>=27){float d=distance(p,evt.xyz);if(d<(sd>.06?evt.w*2.2:evt.w)&&fract(dice*37.1+S.y)<dt*evk.y)oV=vec4(v,5.+(evk.x+.02)/22.5);}}`.replace('INTRO', '8.');
 export const NOFS = `#version 300 es
@@ -218,47 +221,49 @@ const SEA = `uniform vec3 light,low;vec3 sea(vec2 q,vec3 bg,vec3 mid){return mix
 // 同じ束を、近くの魚だけ DET 個の細かい粒でもう一度描く(fine)。寄るほど、同じ魚が細かく見える。dense: 1束あたりの細かい粒の数(離れた所、近い所)と、その境の距離
 // 魚の種類。0 いわし、1 たい、2 まぐろ、3 マンタ、4 からは fish.js の絵の順
 export const KINDS = 4 + DRAWN.length;
-// 大きさごとの、種類の割合。[種類, 割合]
-const MIX = [
-  [[0, 76], [9, 8], [2, 7], [1, 6], [8, 3]],
-  [[0, 37], [1, 17], [9, 15], [2, 13], [8, 11], [6, 7]],
-  [[2, 25], [1, 21], [6, 14], [5, 13], [8, 8], [4, 8], [0, 8]],
-  [[2, 33], [4, 22], [5, 19], [1, 16], [6, 6]]];
-// 数を決めてある魚。まんぼう1匹、マンタ20匹。泳ぎ手の番号 ONLY から順に持たせ、分かれも集まりもしない。先頭の4匹は、寄った時にカメラの近くへ来る
-export const ONLY = 6, FEW = [7, ...Array(20).fill(3)];
-const choose = l => { const all = l.reduce((a, v) => a + v[1], 0); let c = 0, s = ''; l.slice(0, -1).forEach(([k, w]) => { c += w; s += `r<${(c / all).toFixed(4)}?${k}:`; }); return s + l[l.length - 1][0]; };
-const HYS = `const float HY[${DRAWN.length}]=float[](${DRAWN.map(f => f.hy.toFixed(3)).join(',')});`, BIGS = `const float BG[${KINDS}]=float[](1.,1.,1.,1.,${DRAWN.map(f => f.size.toFixed(3)).join(',')});`;
-const SCHOOL = `${HYS}${BIGS}uniform sampler2D tp,tv,tm,tf;uniform int fine,heroes,DET;uniform vec3 dense;uniform float wide;uniform float each,veil,grow,reach,melt;uniform mat4 VP;uniform vec3 eye;uniform float time,sz,px,cruise;uniform vec2 fog;uniform vec3 bg,ink,mid,pale,hero,word;uniform float as;
+// 登場する生きもの。at: 種類の番号、k: 大きさの組(1 いわし4匹ぶん、2 10匹ぶん、3 25匹ぶん)、n: だいたいの数(粒10万束の時)、top: 設定で選べる上限
+// lone は数をそのまま守る生きもの。泳ぎ手の決まった席に座り、組み変わらない。空いている席の魚は、いわしに分かれている。残りの束は、すべていわしになる
+export const CAST = [{ name: 'とびうお', at: 8, k: 1, n: 2000, top: 8000 }, { name: 'たい', at: 1, k: 1, n: 2300, top: 8000 }, { name: 'まぐろ', at: 2, k: 2, n: 1000, top: 3000 }, { name: 'たちうお', at: 6, k: 2, n: 20, top: 60, lone: 1 }, { name: 'ウツボ', at: 13, k: 2, n: 20, top: 60, lone: 1 },
+  { name: 'イルカ', at: 12, k: 3, n: 105, top: 600 }, { name: 'かじき', at: 5, k: 3, n: 95, top: 600 }, { name: 'ホホジロザメ', at: 4, k: 3, n: 110, top: 600 }, { name: 'シュモクザメ', at: 9, k: 3, n: 85, top: 600 }, { name: 'オナガザメ', at: 11, k: 3, n: 65, top: 600 },
+  { name: 'マンタ', at: 3, k: 3, n: 20, top: 60, lone: 1 }, { name: 'まんぼう', at: 7, k: 3, n: 1, top: 10, lone: 1 }, { name: 'ジンベエザメ', at: 10, k: 3, n: 1, top: 10, lone: 1 }];
+// lone の席。[種類の番号, その種類の何匹目か]。先頭の4席は、寄った時にカメラの近くへ来る
+const ONLY = 6, SEATS = [[7, 0, 3], [10, 0, 3], [3, 0, 3], [3, 1, 3]]; for (const c of CAST) if (c.lone) for (let i = 0; i < c.top; i++) if (!SEATS.some(q => q[0] === c.at && q[1] === i)) SEATS.push([c.at, i, c.k]);
+// 決めた数 n[] から、描く側へ渡す値と、大きさの組ごとの割合を作る
+const KINS = [1, 2, 3].map(k => CAST.map((c, i) => i).filter(i => CAST[i].k === k && !CAST[i].lone)), LONES = CAST.map((c, i) => i).filter(i => CAST[i].lone);
+export const cast = n => { const cum = new Float32Array(CAST.length).fill(2), share = [0, 0, 0, 0]; KINS.forEach((l, k) => { const all = l.reduce((a, i) => a + n[i], 0); let c = 0; for (const i of l) { c += n[i]; cum[i] = all ? c / all : 2; share[k + 1] += n[i] * [4, 10, 25][k] / 1e5; } }); const lone = new Float32Array(LONES.map(i => n[i])); return { cum, lone, share }; };
+const kin = k => { const l = KINS[k - 1]; return l.slice(0, -1).map(i => `r<cum[${i}]?${CAST[i].at}:`).join('') + CAST[l[l.length - 1]].at; };
+const BIGS = `const float BG[${KINDS}]=float[](1.,1.,1.,1.,${DRAWN.map(f => f.size.toFixed(3)).join(',')});`;
+const SCHOOL = `${BIGS}uniform sampler2D tp,tv,tm,tf;uniform int fine,heroes,DET;uniform vec3 dense;uniform float wide;uniform float cum[${CAST.length}],lone[${LONES.length}],each,veil,grow,reach,melt;uniform mat4 VP;uniform vec3 eye;uniform float time,sz,px,cruise;uniform vec2 fog;uniform vec3 bg,ink,mid,pale,hero,word;uniform float as;
 ${SEA}
 vec4 at(sampler2D t,int k){return texelFetch(t,ivec2(k&511,k>>9),0);}
 ${NAME}${TURNS}
-struct Fish{vec3 p,c,d,u,w;vec4 S,M;float tone,sh,s,core,out_,go,cut,one;int id,kd,sp;};
+struct Fish{vec3 p,c,d,u,w;vec4 S,M;float tone,sh,s,core,out_,go;int id,kd,sp;};
 Fish fish(float code,bool hero_){int c=int(code),k=c>>7,kd=(c>>5)&3,sl=c&31;Fish f;f.id=k;f.kd=kd;f.sp=0;vec4 P=at(tp,k),V=at(tv,k);f.c=P.xyz;f.S=h4(float(k)+.5);
-  f.cut=0.;f.one=0.;f.tone=fract(P.w);f.sh=mod(floor(P.w),32.)/31.;f.core=step(4.,V.w)*step(V.w,4.9999);
+  f.tone=fract(P.w);f.sh=mod(floor(P.w),32.)/31.;f.core=step(4.,V.w)*step(V.w,4.9999);
   // 奥と行き来する魚。離れるほど奥の群れの大きさと色に近づき、合流したら溶けて消える
   f.go=1.;f.out_=0.;if(V.w>=5.){float l=fract(fract(V.w)*22.5),st=floor(V.w);f.out_=smoothstep(1.3,4.2,length(P.xyz));f.go=(st<5.5?1.-smoothstep(.80,.97,l):st<6.5?0.:smoothstep(.0,.20,l))*mix(1.,mix(2.2,1.15,grow),f.out_);}
   vec3 d=normalize(V.xyz+vec3(cruise,0.,0.)),si=normalize(cross(d,vec3(0.,1.,.02))),up=cross(si,d);f.d=d;f.u=up;f.w=si;
   float j=kd>0?floor(P.w/32.)/63.:0.,r=f.S.x;   // j: 体に合流して、小さい魚へばらけた度合い
-  if(j<1.){
-    // 種類: 0 いわし、1 たい、2 まぐろ、3 マンタ
-    int sp=kd==3?(${choose(MIX[3])}):kd==2?(${choose(MIX[2])}):kd==1?(${choose(MIX[1])}):(${choose(MIX[0])});if(k>=${ONLY}&&k<${ONLY + FEW.length})sp=k==${ONLY}?${FEW[0]}:${FEW[1]};int off=kd==0?0:kd==1?1:kd==2?5:15;f.sp=sp;
+  // 種類: 0 いわし、1 たい、2 まぐろ、3 マンタ、4 ホホジロザメ、5 かじき、6 たちうお、7 まんぼう、8 とびうお、9 シュモクザメ、10 ジンベエザメ、11 オナガザメ、12 イルカ、13 ウツボ
+  int sp=kd==3?(${kin(3)}):kd==2?(${kin(2)}):kd==1?(${kin(1)}):0;if(k>=${ONLY}&&k<${ONLY + SEATS.length}&&kd>1){int q=k-${ONLY};bool idle=true;${LONES.map((i, e) => { const at = CAST[i].at, l = SEATS.map((v, j) => [v, j]).filter(([v]) => v[0] === at), run = l.filter(([, j]) => j > 3), a = run[0][1], first = run[0][0][1]; return `{int m=q>=${a}&&q<${a + run.length}?q-${a - first}:${l.filter(([, j]) => j < 4).map(([v, j]) => `q==${j}?${v[1]}:`).join('')}999;if(float(m)<lone[${e}]){sp=${at};idle=false;}}`; }).join('')}if(idle)j=1.;}f.sp=sp;
+  if(j<1.){int off=kd==0?0:kd==1?1:kd==2?5:15;
     if(fine==1){int i=(40*sp+off+sl)*DET+gl_VertexID;f.M=texelFetch(tf,ivec2(i&1023,i>>10),0);}else f.M=texelFetch(tm,ivec2((off+sl)*16+gl_VertexID,sp),0);
-    float form=turns(float(k),2.,grow,11.),b=mix(.46,(kd==0?.36+.28*wide:kd==1?.70+.35*wide:kd==2?1.15+.40*wide:1.95+.45*wide)*(hero_?1.35:1.),form)*(.88+.24*f.S.z);b*=mix(1.,BG[sp],form);
+    float b=(kd==0?.45:kd==1?.92:kd==2?1.46:2.30)*(.90+.20*f.S.z)*BG[sp];   // 体の広さが、いわし何匹ぶんかに合う長さ
+    
     b*=max(f.go,.001);f.s=sz*b;vec3 m=f.M.xyz;float beat=time*(7.+3.*f.S.w)/sqrt(b)+f.S.w*60.;
     if(sp==3)m.y+=.42*abs(m.z)*abs(m.z)*1.6*sin(beat*.42-abs(m.z)*2.2)+.03*sin(beat*.42+1.5);
-    else{m.y*=.88+.24*f.S.y;float tl=.5-m.x;m.z+=.085*tl*tl*sin(m.x*6.+beat);}
+    else{m.y*=.88+.24*f.S.y;float tl=.5-m.x;float st=.085*tl*tl*sin(m.x*6.+beat);
+      if(sp==12)m.y+=st*1.1;else if(sp==13){m.z+=(.03+.05*tl)*sin(m.x*10.+beat*.7);m.y+=(.012+.03*tl)*sin(m.x*8.+beat*.5);}else{m.z+=st;if(sp==6)m.y+=.03*sin(m.x*8.+beat*.6);}}   // イルカは尾を上下に打ち、ウツボとたちうおは体をくねらせる
     m*=f.s;f.p=P.xyz+d*m.x+up*m.y+si*m.z;}
   // クジラに合流した大きい魚は、束ごとに一番小さい魚へばらける。cut: 形が変わる途中で、面を粒にする度合い。one: もう1束で1匹
-  if(j>0.){vec4 T=h4(float(k)*.773+float(sl)*7.31+17.);r=T.x;int s2=(${choose(MIX[0])}),i=40*s2*DET+gl_VertexID;vec4 M2=fine==1?texelFetch(tf,ivec2(i&1023,i>>10),0):texelFetch(tm,ivec2(gl_VertexID,s2),0);
+  if(j>0.){vec4 T=h4(float(k)*.773+float(sl)*7.31+17.),C=texelFetch(tm,ivec2(((kd==1?1:kd==2?5:15)+sl)*16,sp),0);int s2=0,i=gl_VertexID;vec4 M2=fine==1?texelFetch(tf,ivec2(i&1023,i>>10),0):texelFetch(tm,ivec2(gl_VertexID,s2),0);
     float J=smoothstep(0.,1.,j),b2=.45*(.88+.24*T.z)*max(f.go,.001),z2=sz*b2,tl=.5-M2.x;vec3 m2=M2.xyz;m2.y*=.88+.24*T.y;m2.z+=.085*tl*tl*sin(m2.x*6.+time*(7.+3.*T.w)/sqrt(b2)+T.w*60.);m2*=z2;
-    vec3 c2=P.xyz+(d*(T.y-.5)*1.1+up*(T.z-.5)*.45+si*(T.w-.5)*.45)*sz*(kd==1?.8:kd==2?1.25:2.)*J,p2=c2+d*m2.x+up*m2.y+si*m2.z;f.p=j<1.?mix(f.p,p2,J):p2;f.cut=1.-smoothstep(.04,.44,abs(j-.5));
-    if(j>=.5){f.kd=0;f.sp=s2;f.s=z2;f.c=c2;f.S=T;f.M=M2;f.one=1.;}}
+    vec3 c2=P.xyz+(d*(C.x*1.15+(T.y-.5)*.22)+up*(C.y*1.5+(T.z-.5)*.26)+si*(C.z*1.5+(T.w-.5)*.40))*sz*(kd==1?.9:kd==2?1.4:2.5)*(1.+3.*j*(1.-j)),p2=c2+d*m2.x+up*m2.y+si*m2.z;f.p=j<1.?mix(f.p,p2,J):p2;
+    if(j>=.5){f.kd=0;f.sp=s2;f.s=z2;f.c=c2;f.S=T;f.M=M2;}}
   return f;}
 // 魚が粒にほどけている度合い。カメラの近さとは関係なく、1匹ずつの順番で起きる。0 は魚の形、1 は粒の雲。e は頭からの位置
 float loose(Fish f,float d0,float e,vec2 r){if(melt<=0.)return 0.;float ph=fract(time*(.050+.022*f.S.w)+f.S.z*7.3+f.S.y);
   return smoothstep(0.,.05,melt)*step(fract(f.S.y*7.7+f.S.w*3.1+floor(time*(.050+.022*f.S.w)+f.S.z*7.3+f.S.y)*.618),melt*.55)*smoothstep(.0,.16,ph-.30-.10*e-.05*r.x)*(1.-smoothstep(.0,.20,ph-.66-.12*(1.-e)-.06*r.y));}
-// 体の面が見えている度合い。遠すぎる時と近すぎる時は、粒だけで描く。L: 画面での体の長さ(px)
-float solid(float L,float d0){return smoothstep(7.,15.,L)*smoothstep(.07,.13,d0)*(1.-smoothstep(620.,800.,L));}
 vec3 skin(float tone,float sh){return mix(mix(ink,mix(mid,bg,.35),.04+.62*smoothstep(.55,1.,sh)),mix(mix(mid,bg,.35),pale,smoothstep(.04,.52,sh)),tone);}
 `;
 export const DRAW_VS = `#version 300 es
@@ -266,60 +271,36 @@ precision highp float;precision highp int;precision highp sampler2D;
 layout(location=0) in vec4 R;layout(location=1) in float Q;out vec4 col;${SCHOOL}
 void main(){
   int id=fine==1?int(Q):gl_InstanceID;bool star=id<heroes;vec4 rnd=h4(float(id*(fine==1?97:16)+gl_VertexID)*.37+.11+float(fine)*.19);float u=clamp((time-R.z)/R.w*1.4-.4*rnd.x,0.,1.);
-  Fish f=fish(u<.5?R.x:R.y,star);if(f.go<=.01){gl_Position=vec4(2.,2.,2.,1.);return;}vec3 wp=f.p;float tone=f.tone,sh=f.sh,d0=distance(f.c,eye),lod=smoothstep(reach,reach*.6,d0),air=0.,dn=mix(dense.x,dense.y,smoothstep(dense.z,dense.z*.65,d0));
-  if(fine==1&&(lod<=0.||float(gl_VertexID)>=dn)){gl_Position=vec4(2.,2.,2.,1.);return;}
+  Fish f=fish(u<.5?R.x:R.y,star);if(f.go<=.01){gl_Position=vec4(2.,2.,2.,1.);return;}vec3 wp=f.p;float tone=f.tone,sh=f.sh,d0=distance(f.c,eye),lod=smoothstep(reach,reach*.7,d0),air=0.;
+  // 1束が画面で占める広さから、細かい粒を何個足すかを決める。粒は2〜3画素の大きさのまま、近い魚ほど数が増える
+  float many=f.kd==0?1.:f.kd==1?4.:f.kd==2?10.:25.,Lp=f.s*px/.053/d0,dn=clamp(Lp*Lp*.040/many-14.,0.,mix(dense.x,dense.y,smoothstep(dense.z,dense.z*.7,d0)))*lod;
+  if(fine==1&&float(gl_VertexID)>=dn){gl_Position=vec4(2.,2.,2.,1.);return;}
   // 粒が体を離れて雲になり、次の持ち場で、また魚の形になる
   vec3 q=rnd.yzw*2.-1.;q*=pow(rnd.w,.3)/max(length(q),.2);q+=.35*sin(time*vec3(1.1,1.4,1.7)+rnd.wyz*40.);
   if(u>0.&&u<1.){Fish g=fish(u<.5?R.y:R.x,star);float k=u*u*(3.-2.*u);air=4.*u*(1.-u);k=u<.5?k:1.-k;wp=mix(wp,g.p,k);tone=mix(tone,g.tone,k);wp+=q*air*(.014+.50*max(f.s,g.s));}
   // さらに寄ると、近くの魚が1匹ずつ、頭から粒にほどけて流れ、また同じ魚に戻る
   float o=loose(f,d0,.5-f.M.x,rnd.yz);if(o>0.){vec3 fl=vec3(sin(wp.y*9.+time*.7+f.S.x*9.),sin(wp.z*9.+time*.6),sin(wp.x*8.-time*.8));wp+=(q*(.10+.60*f.s)*(.35+.9*rnd.x)+fl*.030+vec3(-.05,.02,0.)*rnd.z)*o*o;air=max(air,o);}
   // 開いた時だけ: 字の粒が、すぐ近くの粒どうしで集まって、その場で魚になる
-  float ik=0.;if(intro<INTRO){int o=seat(f.id);vec4 g=mark(o),e=mark(o+int((rnd.x-.5)*each*(f.kd==0?1.:f.kd==1?4.:f.kd==2?10.:25.)));vec2 q=e.xy+(rnd.yz-.5)*e.z;
+  float ik=0.;if(intro<INTRO){int o=seat(f.id);vec4 g=mark(o),e=mark(o+int((rnd.x-.5)*each*many));vec2 q=e.xy+(rnd.yz-.5)*e.z;
     vec3 G=gc+gx*q.x+gy*q.y;float k=clamp((intro-goAt(g.xy,f.S.w)+.55-.5*rnd.w)/(.75+.35*rnd.y),0.,1.),m=k*k*(3.-2.*k);
     wp=mix(G,wp,m)+(rnd.wyz-.5)*.055*sin(k*3.1416);ik=1.-smoothstep(.35,1.,k);}
   gl_Position=VP*vec4(wp,1.);float d=length(wp-eye);float ty=floor(f.M.w*.25),k=f.M.w-ty*4.-1.;bool e=ty>.5&&ty<1.5;
+  // 粒は透けて見えるので、向こう側の粒は、手前に見えている面の色にそろえる。上から見れば背だけ、下から見れば腹だけになる
+  if(ty<.5&&f.sp!=3&&k>-.97){vec3 v=normalize(eye-f.c);float vu=dot(v,f.u),q0=k*vu+sqrt(max(0.,1.-k*k))*sign(f.M.z)*dot(v,f.w);if(q0<0.)k-=2.*q0*vu;}
+  if(f.sp==3&&ty<.5)k=abs(k)*(dot(f.u,eye-f.c)>0.?1.:-1.);
   // 1匹ずつの色。背は暗く、腹は白い
   vec3 c=mix(mix(ink,mid,smoothstep(.25,.9,k)*.42),mix(mid,pale,.25+.6*tone),smoothstep(.0,-.35,k));c=mix(c,pale,smoothstep(.35,.75,tone)*(k>.45?.45:1.));
   c=mix(c,mix(mix(ink,mid,.45),mix(bg,pale,.45),tone),.6*f.core);
-  vec3 near=mix(mix(ink,mid,.18+.30*rnd.y),pale,smoothstep(.22,-.22,k+.10*(rnd.z-.5)));near=mix(near,mix(mid,bg,.7),smoothstep(.16,.03,abs(k-.12))*.8);if(ty>1.5)near=mix(ink,mid,.55);c=mix(c,near,lod*.75);
+  float big=smoothstep(8.,40.,Lp);   // マンタは、見えている面の色にそろえる
+  // 明るさのばらつきは粒ごとより魚ごとに大きくして、混み合っていても1匹ずつ見分けられるようにする
+  float own=f.S.z*f.S.z;vec3 near=mix(mix(ink,mid,.04+.62*own+.12*rnd.y),mix(pale,mix(mid,bg,.8),.45*f.S.w),smoothstep(.22,-.22,k+.12*(rnd.z-.5)));near=mix(near,mix(mid,bg,.35+.3*own),smoothstep(.20,.03,abs(k-.12))*.6);if(ty>1.5)near=mix(mix(ink,mid,.35+.6*own),mix(mid,bg,.55),.5*rnd.w*rnd.w);c=mix(c,near,big*.85);
   // 1匹が画面で小さいうちは、群れ全体が1頭の体の色に見える。見える大きさだけで決める
-  float big=smoothstep(8.,40.,f.s*px/.053/d0);c=mix(skin(tone,sh),c,clamp(big+.06,0.,1.));
+  c=mix(skin(tone,sh),c,clamp(big+.06,0.,1.));
   if(star)c=mix(c,mix(hero,vec3(1.),smoothstep(.0,-.4,k)),.25+.75*big);
   if(e)c=mix(c,k<0.?ink:pale,.95*max(big,.2));c=mix(c,mix(pale,bg,.25+.5*rnd.x),air*.35*big);
   c=mix(c,word,ik);c*=.95+.10*rnd.y;
   float fg=max(smoothstep(fog.x,fog.y,d),veil*(1.-ik)*(star?.5:1.));fg=mix(fg,1.-(.20+.48*(1.-smoothstep(8.,15.,d)))*min(1.,f.go),f.out_);col=vec4(mix(c,sea(gl_Position.xy/gl_Position.w*vec2(as,1.),bg,mid),fg),1.);
-  float w=fine==1?0.:1.,fit=f.s*sqrt(.26/((f.kd==0?1.:f.kd==1?4.:f.kd==2?10.:25.)*(dn+16.))*.86)/.053;gl_PointSize=clamp(px*mix(sz*.80*w*f.go,fit,lod)/d*(e?1.5:1.)*(1.-.45*air*lod)*mix(1.,.34,solid(f.s*px/.053/d0,d0)*(1.-f.cut)*(1.-smoothstep(.05,.4,air)))*mix(1.,smoothstep(.03,.22,d),lod),fine==1?0.:1.,40.);}`.replace('INTRO', '8.');
-// 近くの魚の体。1匹を1枚の札で描き、泳ぐ向きに合わせて傾ける。粒はこの上に重なり、ほどける時は体が粒の大きさで欠けていく
-export const BODY_VS = `#version 300 es
-precision highp float;precision highp int;precision highp sampler2D;
-layout(location=0) in vec4 R;uniform vec2 view;out vec3 c0,c1,c2;out vec2 pt;flat out vec4 info;flat out float grain,ph;${SCHOOL}
-void main(){gl_Position=vec4(2.,2.,2.,1.);c0=c1=c2=vec3(0.);pt=vec2(0.);info=vec4(0.);grain=0.;ph=0.;
-  float u=clamp((time-R.z)/R.w*1.4-.2,0.,1.),code=u<.5?R.x:R.y;int ic=int(code);if((ic&31)!=0&&at(tp,ic>>7).w<1008.)return;bool star=gl_InstanceID<heroes;Fish f=fish(code,star);if(f.go<=.01||((ic&31)!=0&&f.one<.5))return;float d0=distance(f.c,eye),L=f.s*view.y*1.74/d0;if(L<7.||d0<.07)return;
-  float gone=max(4.*u*(1.-u)*1.5,loose(f,d0,.5,vec2(.5))*1.4);grain=melt*smoothstep(90.,260.,L);gone=max(max(gone,f.cut),1.-solid(L,d0));if(gone>=1.)return;
-  vec3 up=f.sp==3?f.w:f.u;vec4 C=VP*vec4(f.c,1.),A=VP*vec4(f.c+f.d*f.s*.5,1.),B=VP*vec4(f.c+up*f.s*.5,1.);if(C.w<.05||A.w<.03||(C.w>fog.y&&f.out_<=0.))return;
-  vec2 a=(A.xy/A.w-C.xy/C.w)*view,b=(B.xy/B.w-C.xy/C.w)*view;                                     // 画面の上での、体の前と上。1で体の長さ
-  float la=length(a),lb=length(b),m=L*.24;if(la<m)a=la>.5?a*(m/la):vec2(m,0.);m=L*(f.sp==3?.10:.45);if(lb<m)b=lb>.5?b*(m/lb):vec2(-a.y,a.x)/max(length(a),1e-3)*m;
-  // 真横から見て面がつぶれる時も、急に形が変わらないよう、少しだけ厚みを残す
-  vec2 nn=vec2(-a.y,a.x)/max(length(a),1e-3);float up1=dot(b,nn),least=L*(f.sp==3?.05:.16);if(abs(up1)<least)b+=nn*((up1<0.?-least:least)-up1);
-  pt=vec2(float(gl_VertexID&1)*2.-1.,float(gl_VertexID>>1)*2.-1.)*vec2(f.sp>3?.60:.56,f.sp>3?HY[f.sp-4]:f.sp==3?.78:.30);
-  gl_Position=C;gl_Position.xy+=(a*pt.x+b*pt.y)*2./view*C.w;gl_Position.z+=.0009*C.w/max(d0,.2);ph=time*(5.+2.*f.S.w)+f.S.w*60.;info=vec4(float(f.sp),gone,f.S.x,.05*sin(time*(7.+3.*f.S.w)*.8+f.S.w*60.));
-  vec3 W=skin(f.tone,f.sh);float g=.75*smoothstep(8.,40.,L);c0=mix(W,mix(ink,mid,.14+.30*f.S.z),g);c1=mix(W,mix(mid,bg,.55),g);c2=mix(W,mix(pale,mix(mid,bg,.6),.10+.25*f.S.w),g);if(star){c0=mix(c0,hero,.85);c1=mix(c1,hero,.6);}
-  float fg=max(smoothstep(fog.x,fog.y,C.w),veil*(star?.5:1.));fg=mix(fg,1.-(.20+.48*(1.-smoothstep(8.,15.,C.w)))*min(1.,f.go),f.out_);vec3 w=sea(C.xy/C.w*vec2(as,1.),bg,mid);c0=mix(c0,w,fg);c1=mix(c1,w,fg);c2=mix(c2,w,fg);}`;
-const WAVES = `const float WV[${DRAWN.length}]=float[](${DRAWN.map(f => (f.wave || 0).toFixed(3)).join(',')});`;
-export const BODY_FS = `#version 300 es
-precision highp float;in vec3 c0,c1,c2;in vec2 pt;flat in vec4 info;flat in float grain,ph;uniform sampler2D tb;${HYS}${WAVES}out vec4 o;
-float hh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x*7.3);}
-void main(){vec2 p=pt;float x=p.x,y=p.y,sp=info.x,k;
-  if(sp>3.5){int i=int(sp)-4;float wv=WV[i];y-=wv>0.?wv*sin(x*8.+ph)*smoothstep(.5,.1,x):info.w*smoothstep(.1,-.5,x)*.6;if(abs(y)>=HY[i])discard;
-    vec4 T=texture(tb,vec2(x/${HX.toFixed(3)}*.5+.5,(float(i)+y/HY[i]*.496+.5)/${DRAWN.length}.));if(T.r<.42)discard;k=clamp(T.g*2.-1.,-1.,1.);float mk=T.b*2.-1.;k=mk>.80?3.:mk>.30?.95:mk<-.45?-3.:min(k,.9)*1.1;}
-  else if(sp>2.5){float a=abs(y)/.74;if(a>1.)discard;float lead=.36-.10*a-.52*pow(a,2.1),back=-.20+.10*sin(a*2.4)-.10*a*a*a;if((x>lead||x<back)&&!(abs(y)<.012&&x<0.&&x>-.62)&&!(abs(abs(y)-.10)<.022&&x>.2&&x<.46))discard;k=.35-(lead-x)*1.1;}
-  else{float H=sp<.5?.090:sp<1.5?.185:.128,a=sp<.5?.34:sp<1.5?.36:.42,b=sp<.5?1.3:sp<1.5?1.5:1.7,st=sp<.5?.20:sp<1.5?.16:.10;vec3 T=sp<.5?vec3(.125,.17,.5):sp<1.5?vec3(.165,.16,.45):vec3(.205,.13,.75);
-    y-=info.w*smoothstep(.1,-.5,x)*.6;float t=(.5-x)/.82,h=t<0.||t>1.?0.:t<a?H*pow(1.-pow(1.-t/a,2.),.6):H*(1.-(1.-st)*pow((t-a)/(1.-a),b));k=y/max(h,1e-3);
-    bool body=abs(y)<h;float e=(-.27-x)/T.y,v=abs(y)/T.x;bool tail=e>0.&&v<min(e*1.3,1.)&&e<(1.-T.z+T.z*v*1.35)*1.12;
-    float fin=sp>.5&&sp<1.5?.075*smoothstep(.17,.08,x)*smoothstep(-.24,-.12,x):.10*smoothstep(.17,.08,x)*smoothstep(.0,.09,x);bool dorsal=y>0.&&y<h+fin&&fin>.004,anal=y<0.&&-y<h+.05*smoothstep(-.09,-.14,x)*smoothstep(-.26,-.2,x);
-    if(!body&&!tail&&!dorsal&&!anal)discard;if(!body)k=.8;else if(length(vec2(x-.375,y-h*.18))<.021)k=length(vec2(x-.378,y-h*.18))<.011?3.:-3.;}
-  if(info.y>0.||grain>0.){vec2 g=p*vec2(52.,60.);g.x+=.5*mod(floor(g.y),2.);float e=hh(floor(g)+floor(info.z*97.));if(e<info.y||length(fract(g)-.5)>.74-.26*max(grain,min(1.,info.y*3.)))discard;} // 粒でできている
-  o=vec4(k>2.?max(c0-(c2-c0)*.45,vec3(0.)):k<-2.?c2:mix(mix(c2,c1,smoothstep(-.30,-.02,k)),c0,smoothstep(.05,.42,k)),1.);}`;
+  float fit=f.s*sqrt(.26*.80/(many*(dn+16.)))/.053;gl_PointSize=clamp(px*fit/d*(.82+.36*rnd.w)*(e?1.7:1.)*(1.-.35*air*big)*(fine==1?smoothstep(dn,dn*.8,float(gl_VertexID)):1.)*smoothstep(.02,.14,d),fine==1?0.:1.,24.);}`.replace('INTRO', '8.');
 // 字を点の集まりにする。glyphs は1文字ずつの { ch, x, y, s }(画面の px。x,y は字の中心、s は字の大きさ)。w,h は画面の大きさ
 export function letters(glyphs, w, h, font) {
   const x0 = Math.min(...glyphs.map(g => g.x - g.s * .56)), x1 = Math.max(...glyphs.map(g => g.x + g.s * .56)), y0 = Math.min(...glyphs.map(g => g.y - g.s * .56)), y1 = Math.max(...glyphs.map(g => g.y + g.s * .56));
@@ -376,7 +357,19 @@ export const TINY = 16, SAMPLE = 16000; // 小さい魚の点の数、前から�
 // 種類ごとの輪郭。h: 体の高さの半分、thick: 厚み、tail: 尾の [開き, 長さ, 切れ込み]
 const lens = (H, a, b, stem) => x => { const t = (.5 - x) / .82; return t < a ? H * Math.pow(1 - Math.pow(1 - t / a, 2), .6) : H * (1 - (1 - stem) * Math.pow((t - a) / (1 - a), b)); };
 const KIND = [{ h: lens(.090, .34, 1.3, .20), thick: .56, tail: [.125, .17, .5] }, { h: lens(.185, .36, 1.5, .16), thick: .32, tail: [.165, .16, .45] }, { h: lens(.128, .42, 1.7, .10), thick: .66, tail: [.205, .13, .75] }];
-export function fishPoints(n, sp) {
+// 1匹分の粒。順番に足していっても、いつもむらなく散らばって見える並びにする。前から何個取っても同じ魚の形になるので、大きさごとに使い回す
+export const FULL = 3600; const kept = [];
+export function fishPoints(n, sp) { return (kept[sp] ||= evenly(rawPoints(FULL * 5, sp))).subarray(0, n * 4); }
+function evenly(a) {
+  const n = a.length / 4, o = new Float32Array(FULL * 4), G = 40, grid = Array.from({ length: G * G }, () => []), cx = v => Math.min(G - 1, Math.max(0, Math.floor((v / 1.6 + .5) * G))), head = TINY + 2; let c = head;
+  const add = (i, p) => { o.set(a.subarray(p * 4, p * 4 + 4), i * 4); grid[cx(a[p * 4]) * G + cx(a[p * 4 + 1])].push(i); };
+  const far = (i, p) => { const x = a[p * 4], y = a[p * 4 + 1], z = a[p * 4 + 2]; let m = 9; const see = l => { for (const j of l) { const q = j * 4, dx = o[q] - x, dy = o[q + 1] - y, dz = (o[q + 2] - z) * 1.4, d = dx * dx + dy * dy + dz * dz; if (d < m) m = d; } };
+    const r = Math.ceil(.9 / Math.sqrt(i) / (1.6 / G)); if (r > 8) grid.forEach(see); else { const gx = cx(x), gy = cx(y); for (let u = Math.max(0, gx - r); u <= Math.min(G - 1, gx + r); u++) for (let v = Math.max(0, gy - r); v <= Math.min(G - 1, gy + r); v++) see(grid[u * G + v]); } return m; };
+  for (let i = 0; i < head; i++) add(i, i);
+  for (let i = head; i < FULL; i++) { let b = c, bd = -1; const t = i < 300 ? 14 : 5; for (let k = 0; k < t; k++) { const p = c < n ? c++ : head + (i * 7919 + k * 104729) % (n - head), d = far(i, p); if (d > bd) { bd = d; b = p; } } add(i, b); }
+  return o;
+}
+function rawPoints(n, sp) {
   if (sp > 3) { let s = 11 + sp * 101; return new Float32Array(drawnPoints(sp - 4, n, TINY, () => (s = (s * 16807) % 2147483647) / 2147483647).flat()); }
   let s = 11 + sp * 101; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, out = [], put = (x, y, z, ty, k) => out.push([x, y, z, ty * 4 + 1 + Math.max(-1, Math.min(1, k))]);
   if (sp === 3) {                                                                                  // マンタ。ひれは z に広がる
@@ -385,7 +378,7 @@ export function fishPoints(n, sp) {
     put(.30, .02, .16, 1, 1); put(.30, .02, -.16, 1, 1); while (out.length < n) { const v = r(); if (v < .05) put(-.22 - .45 * r(), .01, 0, 2, 0); else if (v < .09) put(.34 + .12 * r(), -.01 - .02 * r(), (r() < .5 ? 1 : -1) * (.10 + .03 * r()), 0, .8); else { const u = r() * 2 - 1; if (r() < .25 + .75 * (1 - Math.abs(u) * .75)) ray(u, r(), r() < .55 ? 1 : -1); } }
   } else { const F = KIND[sp], h = F.h, [ta, tl, cut] = F.tail, x0 = -.32;
     const body = (x, u, sd) => put(x, u * h(x), Math.sqrt(Math.max(0, 1 - u * u)) * h(x) * F.thick * sd, 0, u), tail = (a, b) => put(x0 + .03 - tl * b * (1 - cut + cut * Math.abs(a) * 1.35), a * ta * b, 0, 2, a), fin = (x, y) => put(x, y, 0, 2, y > 0 ? .9 : -.5);
-    for (let i = 0; i < 12; i++) body(.46 - .068 * i, i % 2 ? -.6 : .6, i % 4 < 2 ? 1 : -1); for (const [a, b] of [[.35, .45], [-.35, .45], [.95, 1], [-.95, 1]]) tail(a, b); // 先頭の16点だけで小さい魚になる
+    for (let i = 0; i < 12; i++) body(.46 - .068 * i, [.15, -.65, .75, -.1, -.85, .5, -.4, .85, .1, -.7, .6, -.2][i], i % 4 < 2 ? 1 : -1); for (const [a, b] of [[.35, .45], [-.35, .45], [.95, 1], [-.95, 1]]) tail(a, b); // 先頭の16点だけで小さい魚になる
     for (const sd of [1, -1]) put(.372, h(.372) * .22, sd * h(.372) * F.thick, 1, -1);
     while (out.length < n) { const v = r(); if (v < .17) tail(r() * 2 - 1, Math.sqrt(r()));
       else if (v < .27) { const a = r(), hh = sp === 1 ? .075 * (1 - .4 * a) : .10 * Math.pow(1 - a, 2.2); const x = .16 - (sp === 1 ? .36 : .13) * a - (sp === 1 ? 0 : .05 * r()); fin(x, h(x) + hh * r()); }                                         // 背びれ
@@ -397,9 +390,9 @@ export function fishPoints(n, sp) {
 }
 export function seedFish(n) {
   let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; const P = new Float32Array(n * 4), V = new Float32Array(n * 4), S = new Float32Array(n * 4);
-  for (let i = 0; i < n; i++) { const u = r(); let part = u < PARTS[0] ? 0 : u < PARTS[0] + PARTS[1] ? 1 : u < 1 - PARTS[3] ? 2 : 3; if (i < ONLY + FEW.length) part = 0;
+  for (let i = 0; i < n; i++) { const u = r(); let part = u < PARTS[0] ? 0 : u < PARTS[0] + PARTS[1] ? 1 : u < 1 - PARTS[3] ? 2 : 3; if (i < ONLY + SEATS.length) part = 0;
     P.set([(r() * 2 - 1) * 1.2, (r() * 2 - 1) * .5, (r() * 2 - 1) * .6, .3], i * 4); V.set([.05, 0, 0, part], i * 4); S.set([r(), r(), r(), r()], i * 4); }
-  FEW.slice(0, 4).forEach((_, j) => S.set([.407 - .1887 * (j % 3), .2 + .2 * j, .15 + .25 * j, .5], (ONLY + j) * 4));
+  SEATS.slice(0, 4).forEach((_, j) => S.set([.407 - .1887 * (j % 3), .2 + .2 * j, .15 + .25 * j, .5], (ONLY + j) * 4));
   return { P, V, S };
 }
 
@@ -445,31 +438,42 @@ export const fishSize = n => .062 * Math.pow(60000 / Math.min(n, 60000), .4);   
 // ---- 魚の分裂と合体 ----
 // 粒の束の数はずっと同じ。魚は束を1、4、10、25個のどれかだけ持ち、大きさが決まる。
 // 泳ぎ手(計算の中の1匹)には、束を持たない空きもある。分かれる時は近くの空きへ束を配り、合わさる時は近くの魚の束を1匹に集める
-export const SZ = [1, 4, 10, 25], SHARE = [.56, .22, .10, .12], BIG = [.16, .22, .26, .36], PER = 1.18, CHUNK = 8000, SPAN = 2.8;
-export const fishModels = () => { const o = new Float32Array(1024 * KINDS * 4); for (let sp = 0; sp < KINDS; sp++) { let k = sp * 1024; for (const c of SZ) { o.set(fishPoints(c * 16, sp), k * 4); k += c * 16; } } return o; };
-export const fineModels = det => { const o = new Float32Array(1024 * Math.ceil(40 * KINDS * det / 1024) * 4); let k = 0; for (let sp = 0; sp < KINDS; sp++) for (const c of SZ) { o.set(fishPoints(c * det, sp), k * 4); k += c * det; } return o; };
+export const SZ = [1, 4, 10, 25], PER = 1.18, CHUNK = 8000, SPAN = 2.8;
+// 大きい魚の粒を、体の場所ごとに c 組へ分ける。1組が、ばらけた時のいわし1匹になる。各組の先頭は、その組のまん中の粒
+export function pieces(sp, c, each) {
+  const p = fishPoints(c * each, sp); if (c === 1) return p; const cols = c === 4 ? 2 : 5, rows = c / cols, wide = rows * each, id = Array.from({ length: c * each }, (_, i) => i).sort((a, b) => p[a * 4] - p[b * 4]), o = new Float32Array(c * each * 4); let k = 0;
+  for (let u = 0; u < cols; u++) { const l = id.slice(u * wide, (u + 1) * wide).sort((a, b) => p[a * 4 + 1] - p[b * 4 + 1]); for (let v = 0; v < rows; v++) { const g = l.slice(v * each, (v + 1) * each).sort((a, b) => a - b), m = [0, 1, 2].map(e => g.reduce((s, i) => s + p[i * 4 + e], 0) / each); let b = 0, bd = 9; g.forEach((i, n) => { const d = (p[i * 4] - m[0]) ** 2 + (p[i * 4 + 1] - m[1]) ** 2 + (p[i * 4 + 2] - m[2]) ** 2; if (d < bd) { bd = d; b = n; } }); g.unshift(...g.splice(b, 1));
+    for (const i of g) o.set(p.subarray(i * 4, i * 4 + 4), k++ * 4); } } return o;
+}
+const lay = (det, from, len) => { const row = 40 * len, o = new Float32Array((from ? 1024 * Math.ceil(row * KINDS / 1024) : 1024 * KINDS) * 4); for (let sp = 0; sp < KINDS; sp++) { let k = from ? sp * row : sp * 1024; for (const c of SZ) { const p = cut(sp, c, TINY + det); for (let b = 0; b < c; b++) { o.set(p.subarray((b * (TINY + det) + from) * 4, (b * (TINY + det) + from + len) * 4), k * 4); k += len; } } } return o; };
+const cuts = new Map(), cut = (sp, c, e) => { const k = sp * 100 + c; if (!cuts.has(k)) cuts.set(k, pieces(sp, c, e)); return cuts.get(k); };
+// 1組16個のもとの粒と、近くの魚にだけ足す det 個の細かい粒。足しても重ならず、同じ魚が細かくなる
+export const fishModels = det => lay(det, 0, TINY);
+export const fineModels = det => lay(det, TINY, det);
 export function shoal(max, HERO) {
   const R = new Float32Array(Math.ceil(max * PER) * 4), held = new Array(max).fill(null), kind = new Int8Array(max), busy = new Float64Array(max), cnt = [0, 0, 0, 0];
   const code = (s, k, j) => s * 128 + k * 32 + j;
   const give = (s, k, list, t, d) => { held[s] = list; kind[s] = k; cnt[k]++; busy[s] = t + d + .4; list.forEach((p, j) => { const i = p * 4; R[i] = R[i + 1]; R[i + 1] = code(s, k, j); R[i + 2] = t; R[i + 3] = d; }); };
   const take = (s, t) => { const l = held[s]; held[s] = null; cnt[kind[s]]--; busy[s] = t + SPAN * 1.3 + .4; return l; };
-  let N = 0, Q = 0;
+  let N = 0, Q = 0, want = { share: [0, .17, .10, .11] }, rush = 0;
+  // 大きさの組ごとの、目ざす数。big: 大きい魚の割合(0〜1)。大きい魚を合わせても、群れの9割まで
+  const aim = big => { const w = want.share.map((v, k) => v * (1 + [0, .1, 1.5, 1.9][k] * big)), z = Math.min(1, .9 / (w[1] + w[2] + w[3] || 1)); return w.map((v, k) => k ? Math.round(Q * v * z / SZ[k]) + SEATS.filter(q => q[2] === k).length : 0); };
   const pace = n => { let s = 7919; while (n % s === 0) s += 2; return s; };
-  return { R, cnt, star: i => i * pace(N) % N, get fish() { return cnt[0] + cnt[1] + cnt[2] + cnt[3]; },
-    fit(n) { N = n; Q = Math.round(n * PER); held.fill(null); busy.fill(0); cnt.fill(0); let p = 0, f = 0, step = 7919, hero = 0; while (n % step === 0) step += 2; const add = k => { const l = []; for (let j = 0; j < SZ[k]; j++) l.push(p++); let s = f++ * step % n; while (held[s]) s = f++ * step % n; if (hero) s = hero--; give(s, k, l, -99, SPAN); for (const q of l) R[q * 4] = R[q * 4 + 1]; };
-      for (let i = 1; i < ONLY + FEW.length; i++) { hero = i; add(3); busy[i] = 1e12; } hero = 0; f = 0; for (let k = 3; k; k--) for (let i = Math.round(Q * SHARE[k] / SZ[k]); i > 0; i--) add(k); while (p < Q) add(0); return Q; },
+  return { R, cnt, set want(v) { want = v; rush = 9; }, star: i => i * pace(N) % N, get fish() { return cnt[0] + cnt[1] + cnt[2] + cnt[3]; },
+    fit(n) { N = n; Q = Math.round(n * PER); const goals = aim(0); held.fill(null); busy.fill(0); cnt.fill(0); let p = 0, f = 0, step = 7919, hero = 0; while (n % step === 0) step += 2; const add = k => { const l = []; for (let j = 0; j < SZ[k]; j++) l.push(p++); let s = f++ * step % n; while (held[s]) s = f++ * step % n; if (hero) s = hero--; give(s, k, l, -99, SPAN); for (const q of l) R[q * 4] = R[q * 4 + 1]; };
+      for (let i = 1; i < ONLY + SEATS.length; i++) { hero = i; add(i < ONLY ? 3 : SEATS[i - ONLY][2]); busy[i] = 1e12; } hero = 0; f = 0; for (let k = 3; k; k--) for (let i = goals[k] - cnt[k]; i > 0; i--) add(k); while (p < Q) add(0); return Q; },
     // 泳ぎ手が n 匹に減る分だけ、その魚の束を抜き、空いた番号へ後ろの束を詰める
     trim(n) { if (n >= N) return Q; const gone = []; for (let s = n; s < N; s++) { if (held[s]) { cnt[kind[s]]--; for (const p of held[s]) gone.push(p); held[s] = null; } busy[s] = Infinity; }
       const dead = new Set(gone), lim = n * 128; let q = Q - 1; for (const p of gone.sort((a, b) => a - b)) { while (q > p && dead.has(q)) q--; if (q <= p) break; const c = R[q * 4 + 1], l = held[c >> 7]; for (let e = 0; e < 4; e++) R[p * 4 + e] = R[q * 4 + e]; if (l) l[l.indexOf(q)] = p; q--; }
       Q -= gone.length; N = n; for (let i = 0; i < Q * 4; i += 4) if (R[i] >= lim) R[i] = R[i + 1]; return Q; },
     // d: 泳ぎ手 [from, from+count) の位置(前半)と速さ(後半)
-    mix(d, id, count, t, dt, rate, k, big_) { const share = SHARE.map((v, i) => v + (BIG[i] - v) * big_); const v = count * 4, near = (c, r, ok) => { const l = [], p = c * 4, o = Math.floor(Math.random() * count); for (let j = 0; j < count && l.length < 40; j++) { const i = (o + j) % count, q = i * 4; if (i === c) continue; const X = d[q] - d[p], Y = d[q + 1] - d[p + 1], Z = d[q + 2] - d[p + 2]; if (X * X + Y * Y + Z * Z > r * r) continue;
+    mix(d, id, count, t, dt, rate, k, big_) { const v = count * 4, near = (c, r, ok) => { const l = [], p = c * 4, o = Math.floor(Math.random() * count); for (let j = 0; j < count && l.length < 40; j++) { const i = (o + j) % count, q = i * 4; if (i === c) continue; const X = d[q] - d[p], Y = d[q + 1] - d[p + 1], Z = d[q + 2] - d[p + 2]; if (X * X + Y * Y + Z * Z > r * r) continue;
           const A = d[v + q] - d[v + p], B = d[v + q + 1] - d[v + p + 1], C = d[v + q + 2] - d[v + p + 2]; if (A * A + B * B + C * C > .035 || (d[v + q + 3] >= 4) !== (d[v + p + 3] >= 4) || busy[id[i]] > t || d[v + q + 3] >= 5 || !ok(id[i])) continue; l.push(id[i]); } return l; };
       // 大きい魚が集まる場所と、細かくほどける場所を、群れの中でゆっくり動かす。0なら細かく、1なら大きく
       const big = c => { const x = d[c * 4], y = d[c * 4 + 1], z = d[c * 4 + 2], f = Math.sin(x * 3.1 - t * .23 + 1.7 * Math.sin(z * 2.3 + t * .11)) + Math.sin(y * 5.3 + x * 1.9 + t * .17 + 2); return Math.min(.97, Math.max(.03, .5 + .55 * f)); };
       const pick = (ok, up) => { for (let i = 0; i < 900; i++) { const c = Math.floor(Math.random() * count); if (busy[id[c]] <= t && d[v + c * 4 + 3] < 5 && ok(id[c]) && (big(c) > Math.random()) === up) return c; } return -1; };
       const times = x => Math.floor(x) + (Math.random() < x % 1 ? 1 : 0), len = () => SPAN * (.8 + Math.random() * .5);
-      { const goal = Q * share[k] / SZ[k] * (1 + .35 * Math.sin(t * .11 + k * 2.1)), base = goal * dt * rate / [0, 34, 26, 20][k], lean = cnt[k] / goal;      // 多い大きさは分かれやすく、少ない大きさは集まりやすい
+      { if (k === 3) rush = Math.max(0, rush - dt); const goal = Math.max(1, aim(big_)[k] * (1 + .35 * Math.sin(t * .11 + k * 2.1))), base = Math.max(goal, cnt[k] * .5) * dt * Math.max(rate, rush > 0 ? 3 : 0) / [0, 34, 26, 20][k], lean = cnt[k] / goal;      // 多い大きさは分かれやすく、少ない大きさは集まりやすい
         for (let i = times(base * Math.min(3, lean * lean)); i > 0; i--) { const c = pick(s => held[s] && kind[s] === k, false); if (c < 0) break; const s = id[c], idle = x => !held[x]; let seats = near(c, .05 + .02 * k, idle); if (seats.length < SZ[k] - 1) seats = near(c, .10 + .03 * k, idle); seats.unshift(s);
           const part = [SZ[k], 0, 0], num = () => part[0] + part[1] + part[2]; if (k > 1 && Math.random() < .4) { part[0] -= 4; part[1]++; } while (num() > seats.length && part[0] >= 4) { part[0] -= 4; part[1]++; } while (k > 2 && num() > seats.length && part[1] >= 2 && part[0] >= 2) { part[1] -= 2; part[0] -= 2; part[2]++; } if (num() > seats.length || num() < 2) continue;
           const l = take(s, t), dd = len(); let z = 0; for (let e = 2; e >= 0; e--) for (let g = part[e]; g > 0; g--) give(seats[z++], e, l.splice(0, SZ[e]), t, dd); }
