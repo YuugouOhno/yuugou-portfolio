@@ -53,7 +53,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
     mine.forEach((m, r) => { m.sort((p, q) => p[0] - q[0]); m.forEach(([, i], j) => { const k = bins[r][min(bins[r].length - 1, floor((j + .5) / m.length * bins[r].length))][1]; ink.set([WHALE[k], WHALE[k + 1], hx[0], hx[1]], i * 4); }); });
     for (let j = 0; j < nf; j++) { const i = ns + j; if (j < INKY) { ink.set([FISH[j * 5], FISH[j * 5 + 1], FISH[j * 5 + 2], FISH[j * 5 + 3]], i * 4); continue; } const n = NAME.length / 2, k = floor((j - INKY + .5) / (nf - INKY) * n), k2 = min(n - 1, k + 3), d = nrm([NAME[k2 * 2] - NAME[k * 2] + 1e-3, NAME[k2 * 2 + 1] - NAME[k * 2 + 1], 0]); ink.set([NAME[k * 2], NAME[k * 2 + 1], d[0], d[1]], i * 4); } }
 
-  const st = { mode: 'sea', t: 0, since: 0, formed: true, s: .95, head: aim(-.10, .15, 5.7), dir: [1, 0, .05], speed: .5, card: null, free: false, yaw: 0, pit: 0, N, ns, nf, A, B, C, K, tone: 0, still: 0, first: true, roll: 1, back: null };
+  const st = { mode: 'sea', t: 0, since: 0, formed: true, s: .95, head: aim(-.10, .15, 5.7), dir: [1, 0, .05], speed: .5, card: null, free: false, yaw: 0, pit: 0, N, ns, nf, A, B, C, K, tone: 0, still: 0, first: true, roll: 1, back: null, gather: 1e9 };
   let trail = [], old = null, base = 0;
   const lay = () => { trail = []; for (let k = 0; k <= 70; k++) trail.push(add(st.head, st.dir, -k * .04 * st.s)); };
   const X0 = 1.06, X1 = -1.36, KS = 34, Sp = new Float32Array(KS * 12);
@@ -61,7 +61,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
   // クジラが向かう先。どこにいる時も、楕円の道の少し先を追いかける
   let spinWay = 0; const way = (d, f) => { const L = dot(d, f.h1) * dot(st.dir, f.h2) - dot(d, f.h2) * dot(st.dir, f.h1); if (!spinWay || L * spinWay < -.6 * f.r1) spinWay = L < 0 ? -1 : 1; return spinWay; };   // 今まわっている向きのまま、まわり続ける
   const goal = () => { let f = st.ring;
-    if (st.mode !== 'card' || !st.card) { const sea = st.mode === 'sea', yaw = sea ? 0 : st.yaw + (st.free ? .38 * sin(st.t * .16 + base) : 0), pit = sea ? .15 : st.free ? st.pit * .85 + .04 : .07, c = aim(yaw, pit, sea || !st.free ? 6.6 : 5.4), h1 = [cos(yaw), 0, sin(yaw)]; f = { c, h1, h2: [-sin(yaw), 0, cos(yaw)], r1: sea ? 1.45 : st.free ? 1.9 : 1.0, r2: sea ? 1.0 : st.free ? 1.35 : 1.1 }; }
+    if (st.mode !== 'card' || !st.card) { const sea = st.mode === 'sea', yaw = sea ? 0 : st.yaw + (st.free ? .24 * sin(st.t * .16 + base) : 0), pit = sea ? .15 : st.free ? st.pit * .85 + .04 : .07, c = aim(yaw, pit, sea || !st.free ? 6.6 : 5.4), h1 = [cos(yaw), 0, sin(yaw)]; f = { c, h1, h2: [-sin(yaw), 0, cos(yaw)], r1: sea ? 1.45 : st.free ? 1.6 : 1.0, r2: sea ? 1.0 : st.free ? 1.35 : 1.1 }; }
     const d = add(st.head, f.c, -1), a = Math.atan2(dot(d, f.h2) / f.r2, dot(d, f.h1) / f.r1) + .8 * way(d, f), small = st.mode === 'card'; return add(add(add(f.c, f.h1, cos(a) * f.r1), f.h2, sin(a) * f.r2), UP, (small ? .06 : .16) * sin(a * 2 + 1)); };
   const ring = c => { const flat = abs(dot(c.n, UP)); let h1 = add(c.x, UP, -dot(c.x, UP)); if (hypot(...h1) < .35) h1 = cross(UP, c.n); h1 = nrm(h1); let h2 = cross(h1, UP); if (dot(h2, flat > .8 ? add([0, 0, 0], c.o, -1) : c.n) < 0) h2 = h2.map(v => -v);
     const e2 = nrm(add(h2.map(v => -v * flat), UP, 1 - flat + .001)); return { h1, h2, e2, c: add(add(c.o, c.n, .36 + .06 * flat), UP, .03), r1: .43, r2: .25 + .10 * flat, n: c.n }; };
@@ -79,7 +79,9 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
       } else if (!near) { // 離れた所から、名刺の上へ集まり直す
         st.formed = true; st.s = .31; const f = st.ring; st.head = add(f.c, f.h1, -.3); st.dir = f.h1.slice(); st.speed = .2; st.roll = 1; lay(); for (let i = 0; i < N; i++) { want[i] = 1; go[i] = t + .1 + 1.1 * R[i * 4 + 2]; } }
     }
-    if (mode === 'around') { base = -st.t * .16; if (!st.formed) { // 名刺がまだ出てこない時は、奥から泳いでくる
+    if (mode === 'around') { base = -st.t * .16; if (from === 'card') { // 名刺から外れたら、クジラの形もほどけて、見ている人のまわりへ散らばる。しばらくして、また集まる
+        st.formed = false; st.gather = t + 6.5; const c = st.card?.o || st.head; for (let i = 0; i < N; i++) { const o = i * 3, k = .5 + 1.5 * R[i * 4 + 1], d = nrm([P[o] - c[0] + .5 * (R[i * 4] - .5), P[o + 1] - c[1] + .5 * (R[i * 4 + 2] - .3), P[o + 2] - c[2] + .5 * (R[i * 4 + 3] - .5)]); for (let q = 0; q < 3; q++) V[o + q] += d[q] * k; want[i] = 1; go[i] = t + .5 * R[i * 4 + 2]; if (born[i] > t) born[i] = t; } }
+      else if (!st.formed) { // 名刺がまだ出てこない時は、奥から泳いでくる
         st.formed = true; st.s = 1.0; st.roll = 1; st.head = aim(st.yaw - .75, st.pit * .8 + .15, 7.5); st.dir = nrm(add(aim(st.yaw + .2, st.pit * .85, 4.4), st.head, -1)); lay(); st.fresh = t; for (let i = 0; i < N; i++) { want[i] = 1; if (show[i] < .05) { born[i] = t + .8 * R[i * 4 + 2]; go[i] = -1; wet[i] = 1; } } } }
   };
   // 向きのセンサーが使えるようになった時に、世界ごと回して、見た目を変えずにつなぐ。q は3本の軸(列)
@@ -99,7 +101,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
 
   // card: 名刺の姿勢 { o, x, y, n }(見えていない時も、消えるまでは最後の場所)。yaw, pit: 見ている向き。free: 向きのセンサーが使えるか
   st.step = (dt, look) => {
-    dt = clamp(dt, 1e-4, .05); st.t += dt; const t = st.t; st.card = look.card; st.free = look.free; const lag = 1 - exp(-dt * .7); st.yaw += Math.atan2(sin(look.yaw - st.yaw), cos(look.yaw - st.yaw)) * lag; st.pit += (look.pit - st.pit) * lag;
+    dt = clamp(dt, 1e-4, .05); st.t += dt; const t = st.t; st.card = look.card; st.free = look.free; const lag = 1 - exp(-dt * (st.mode === 'around' ? mix(3.2, 1.1, ss(2, 6, t - st.since)) : .7)); st.yaw += Math.atan2(sin(look.yaw - st.yaw), cos(look.yaw - st.yaw)) * lag; st.pit += (look.pit - st.pit) * lag;
     const onCard = st.mode === 'card' && st.card; if (onCard) st.ring = ring(st.card);
     // 1. 名刺が動いた分だけ、名刺の上のものを一緒に動かす
     if (onCard && old) { const a = old, b = st.card, m = new Float64Array(9), q = [0, 0, 0]; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) m[r * 3 + c] = b.x[r] * a.x[c] + b.y[r] * a.y[c] + b.n[r] * a.n[c];
@@ -108,9 +110,10 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
         for (let i = 0; i < N; i++) { const o = i * 3, x = P[o] - a.o[0], y = P[o + 1] - a.o[1], z = P[o + 2] - a.o[2], w = ss(3, 1.3, sqrt(x * x + y * y + z * z)); if (w <= 0) continue; spin(x, y, z); for (let k = 0; k < 3; k++) P[o + k] += (q[k] + b.o[k] - P[o + k]) * w;
           if (w > .9) for (const v of [D, U, V]) { spin(v[o], v[o + 1], v[o + 2]); v[o] = q[0]; v[o + 1] = q[1]; v[o + 2] = q[2]; } } } }
     old = onCard ? st.card : null;
+    if (st.mode === 'around' && !st.formed && t > st.gather) { st.formed = true; st.head = aim(st.yaw - .16, st.pit * .85 + .08, 5.2); st.dir = nrm([cos(st.yaw), .06, sin(st.yaw)]); st.s = 1.02; st.speed = .5; spinWay = 0; lay(); for (let i = 0; i < ns; i++) go[i] = t + 1.6 * R[i * 4 + 2]; }
     // 2. クジラの頭を進める
     const small = st.mode === 'card', waiting = small && t < st.lift; st.wave += ((waiting ? 0 : 1) - st.wave) * (1 - exp(-dt * 1.2)); if (!waiting) { st.roll = min(1, st.roll + dt / 3.2);
-      const sg = small ? .31 : st.mode === 'sea' ? .92 : 1.02; st.s *= exp(clamp(Math.log(sg / st.s), -1, 1) * (1 - exp(-dt * (small ? .9 : .55)))); const g = goal(), to = add(g, st.head, -1), d = hypot(...to), sp = small ? .23 : st.mode === 'sea' ? .55 : clamp(.80 + .5 * (d - 1.8), .7, 2.2) * mix(.4, 1, ss(-.2, .8, dot(nrm(to), st.dir))); st.speed += (sp - st.speed) * (1 - exp(-dt * 1.1));
+      const sg = small ? .31 : st.mode === 'sea' ? .92 : 1.02; st.s *= exp(clamp(Math.log(sg / st.s), -1, 1) * (1 - exp(-dt * (small ? .9 : .55)))); const g = goal(), to = add(g, st.head, -1), d = hypot(...to), sp = small ? .23 : st.mode === 'sea' ? .55 : clamp(.80 + .5 * (d - 1.8), .7, 2.8) * mix(.4, 1, ss(-.2, .8, dot(nrm(to), st.dir))); st.speed += (sp - st.speed) * (1 - exp(-dt * 1.1));
       const lim = (small ? 1.25 : st.mode === 'sea' ? .85 : hypot(...st.head) < 3 && dot(st.dir, st.head) < 0 ? 2.4 : 1.05) * dt, w = nrm(to), c = clamp(dot(w, st.dir), -1, 1), an = Math.acos(c), k = an > 1e-4 ? min(1, lim / an) : 0, was = st.dir; let side = c < -.98 ? cross(st.dir, UP) : w; st.dir = nrm(lerp(st.dir, side, k)); st.head = add(st.head, st.dir, st.speed * dt);
       const yawRate = dot(cross(was, st.dir), UP) / dt; st.bank += (clamp(yawRate * .55, -.6, .6) - st.bank) * (1 - exp(-dt * 1.3)); }
     if (!trail.length) lay(); if (hypot(...add(st.head, trail[0], -1)) > .035 * st.s) { trail.unshift(st.head.slice()); if (trail.length > 190) trail.length = 190; } spine();
@@ -136,7 +139,7 @@ export function school(ns = 1700, nf = 620, rnd = Math.random) {
         } else if (st.mode === 'sea') { // 始まりの海。帯になって、クジラの前と後ろを流れる
           const k = i % 4, u = ((r0 * 1.0 + t * (.016 + .004 * k) * (k % 2 ? 1 : -1)) % 1 + 1) % 1 * 2 - 1, d = [4.4, 6.2, 7.6, 9.0][k] + .8 * r2, wv = .05 * sin(u * 5 + t * .3 + k * 2) + .03 * sin(u * 11 - t * .2 + k), g = aim(u * .52, [.02, .30, .11, .22][k] + wv + (r1 - .5) * (.05 + .05 * r3), d); if (abs(u) > .93 && hypot(g[0] - P[o], g[2] - P[o + 2]) > 2) { P[o] = g[0]; P[o + 1] = g[1]; P[o + 2] = g[2]; } tx = g[0]; ty = g[1]; tz = g[2]; dx = k % 2 ? 1 : -1; dy = .08 * cos(u * 5 + t * .3 + k * 2) * dx; dz = 0; tight = .12; sized = (.09 + .07 * r2) * [1, 1.3, 1.6][K[i * 4 + 1]];
         } else { // まわりの海を泳ぐ魚。センサーがない時は、前だけを泳ぐ
-          const k = i % GROUPS, near = k < 2 || !st.free, a = near ? st.yaw + (st.free ? .75 : .42) * sin(t * (.13 + .03 * k) + k * 2.1) + (r0 - .5) * (st.free ? .8 : .7) : k * 1.7 + t * .07 * (k % 2 ? 1 : -1) + (r0 - .5) * 1.1, el = (near ? st.pit * (st.free ? .8 : 0) : -.15 + .28 * (k % 3 - 1)) + (k % 3 - 1) * (st.free ? .20 : .30) + (r1 - .5) * .34 + .04 * sin(t * .5 + r2 * 6), d = (st.free ? 3.0 + .75 * (k % 4) : [4.2, 7.4, 4.8][k % 3]) + 1.3 * r2, g = aim(a, el, d), way = near ? cos(t * (.13 + .03 * k) + k * 2.1) > 0 ? 1 : -1 : k % 2 ? 1 : -1; tx = g[0]; ty = g[1]; tz = g[2]; dx = cos(a) * way; dy = .1 * cos(t * .5 + r2 * 6); dz = sin(a) * way; tight = .12; sized = (.10 + .13 * r2) * [1, 1.4, 1.8][K[i * 4 + 1]] * (isSeat ? .7 : 1);
+          const k = i % GROUPS, near = k < (st.formed ? 3 : 4) || !st.free, a = near ? st.yaw + (st.free ? .5 : .42) * sin(t * (.13 + .03 * k) + k * 2.1) + (r0 - .5) * (st.free ? .8 : .7) : k * 1.7 + t * .07 * (k % 2 ? 1 : -1) + (r0 - .5) * 1.1, el = (near ? st.pit * (st.free ? .8 : 0) : -.15 + .28 * (k % 3 - 1)) + (k % 3 - 1) * (st.free ? .20 : .30) + (r1 - .5) * .34 + .04 * sin(t * .5 + r2 * 6), d = (st.free ? 3.0 + .75 * (k % 4) : [4.2, 7.4, 4.8][k % 3]) + 1.3 * r2, g = aim(a, el, d), way = near ? cos(t * (.13 + .03 * k) + k * 2.1) > 0 ? 1 : -1 : k % 2 ? 1 : -1; tx = g[0]; ty = g[1]; tz = g[2]; dx = cos(a) * way; dy = .1 * cos(t * .5 + r2 * 6); dz = sin(a) * way; tight = .12; sized = (.10 + .13 * r2) * [1, 1.4, 1.8][K[i * 4 + 1]] * (isSeat ? .7 : 1);
         }
         const ex = tx - P[o], ey = ty - P[o + 1], ez = tz - P[o + 2], d = hypot(ex, ey, ez); if (go[i] < 0) { P[o] = tx; P[o + 1] = ty; P[o + 2] = tz; go[i] = 0; }
         else { // 遠い時は弧を描いて泳ぎ、近づいたら持ち場に合わせる

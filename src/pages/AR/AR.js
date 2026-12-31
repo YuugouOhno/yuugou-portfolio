@@ -5,10 +5,11 @@ import { painter, camera } from '../../ar/paint.js'
 import { canCamera, preload, openCamera, fovOf, track, tilt, askTilt } from '../../ar/eye.js'
 
 // 名刺のQRから開くAR。
-// 最初の画面 → 押すとカメラの許可 → 名刺を映すと、刷られたクジラと魚が動き出す → 名刺が外れると、見ている人のまわりを泳ぐ
+// 最初の画面 → 1回押すと、動きとカメラの許可を続けて聞く → 名刺を映すと、刷られたクジラと魚が動き出す → 名刺から外すと、ひとりでに、見ている人のまわりへ散らばる
 // カメラを使わない人、使えない人には、ふつうのサイトを出す
 
-const LOST = 1100                    // 名刺を見失っても、この間(ミリ秒)は待つ
+const LOST = 1100                    // 名刺が映っているはずなのに見失った時は、この間(ミリ秒)は待つ。一瞬のぶれでは散らばらない
+const AWAY = 260                     // カメラを名刺から外した時は、すぐ散らばり始める
 const SOON = 1500                    // カメラが開いてから、海の画面が消えて部屋が見えるまで。名刺がもう映っていても、ここまでは待つ
 const NOCARD = 16000                 // 名刺が映らないまま、この時間がたったら、先に泳ぎ始める
 const LINE = /\bLine\//i.test(navigator.userAgent)
@@ -25,7 +26,7 @@ const VIEW = `
     <p>QRのある面を、名刺ごと映してください。</p>
     <button class="ar-open" type="button">カメラで体験する</button>
     <a class="ar-site" href="/">サイトを見る</a>
-    <small>映像は、保存も送信もしません。</small>
+    <small>${askTilt() ? '動きとカメラの許可を、続けて聞きます。<br>' : ''}映像は、保存も送信もしません。</small>
   </section>
   <section class="ar-shut" hidden>
     <h1>カメラが使えない<wbr>設定になっています</h1>
@@ -35,7 +36,6 @@ const VIEW = `
   </section>
   <div class="ar-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <p class="ar-hint" role="status"></p>
-  <button class="ar-look" type="button" hidden>まわりを見わたす</button>
   <footer class="ar-foot"><b>大野優剛<span> / YuugouOhno</span></b><a class="ar-site" href="/">サイトを見る</a></footer>
 </main>`
 
@@ -49,7 +49,7 @@ export function arPage() {
   document.documentElement.classList.add('ar-page')
   root.innerHTML = VIEW
   const $ = (s) => root.querySelector(s)
-  const main = $('.ar'), video = $('video'), canvas = $('canvas'), sink = $('.ar-sink'), hint = $('.ar-hint'), look = $('.ar-look'), start = $('.ar-open')
+  const main = $('.ar'), video = $('video'), canvas = $('canvas'), sink = $('.ar-sink'), hint = $('.ar-hint'), start = $('.ar-open')
 
   const S = school()
   let P = null
@@ -58,7 +58,7 @@ export function arPage() {
 
   let dead = false, stream = null, stop = null, raf = 0, last = 0, res = 1, avg = 16.7
   let pose = null, held = null, card = null       // pose: 目から見た最新の名刺、held: なめらかにした姿勢、card: 世界の中の名刺
-  let hit = 0, since = 0, opened = 0, deep = 1, shadow = 0, tilted = false, looked = false
+  let hit = 0, since = 0, opened = 0, deep = 1, shadow = 0, tilted = false, back = 0, told = false
 
   let clear = 0
   const say = (text, ms = 0) => {
@@ -74,11 +74,22 @@ export function arPage() {
   const unit = (a) => { const l = Math.hypot(...a) || 1; return a.map((v) => v / l) }
   const less = (a, n) => { const d = a[0] * n[0] + a[1] * n[1] + a[2] * n[2]; return unit(a.map((v, i) => v - n[i] * d)) }
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-  const world = (v) => { const [x, y, z] = T.R; return [0, 1, 2].map((i) => x[i] * v[0] + y[i] * v[1] + z[i] * v[2]) }
+  const FLAT = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+  const eye = () => (tilted ? T.R : FLAT)          // 向きのセンサーは、カメラの映像に移ってから使う
+  const world = (v) => { const [x, y, z] = eye(); return [0, 1, 2].map((i) => x[i] * v[0] + y[i] * v[1] + z[i] * v[2]) }
+
+  const local = (v) => eye().map((a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2])
+  // 最後に見えた名刺の場所が、今の画面の外にあるか
+  const away = () => {
+    const [x, y, z] = local(card.o), w = canvas.clientWidth, h = canvas.clientHeight, t = Math.tan(fovOf(video, w, h) / 2) * -z * 0.88
+    return z > -0.2 || Math.abs(y) > t || Math.abs(x) > t * w / h
+  }
 
   const follow = (dt, now) => {
     if (pose) {
-      const k = held ? 1 - Math.exp(-dt * 24) : 1, h = held || pose
+      // 一瞬見失って戻った時は、前の場所からなめらかにつなぐ
+      if (!held && card && S.mode === 'card') { held = { o: local(card.o), x: local(card.x), y: local(card.y), n: local(card.n) }; back = now }
+      const k = held ? 1 - Math.exp(-dt * (now - back < 700 ? 7 + (now - back) / 41 : 24)) : 1, h = held || pose
       const n = unit(mixv(h.n, pose.n, k)), x = less(mixv(h.x, pose.x, k), n)
       held = { o: mixv(h.o, pose.o, k), n, x, y: cross(n, x) }
       card = { o: world(held.o), x: world(held.x), y: world(held.y), n: world(held.n) }
@@ -89,16 +100,15 @@ export function arPage() {
       S.card = card
       S.to('card')
       at('card')
-      look.hidden = true
       say('')
-    } else if (mode === 'card' && !pose && now - hit > (S.t < S.lift + 1.5 ? LOST * 2 : LOST)) {
+    } else if (mode === 'card' && !pose && now - hit > (away() ? AWAY : S.t < S.lift + 1.5 ? LOST * 2 : LOST)) {
       S.to('around')
       at('around')
-      if (T.on) { looked = true; say('まわりを見わたしてください', 4500) }
-      else if (askTilt() && !looked) { look.hidden = false; say('') }
-      else say('名刺を映すと、また集まります', 4500)
+    } else if (mode === 'around' && !told && now - since > 12000) {
+      told = true
+      say('名刺を映すと、また集まります', 4500)
     } else if (mode === 'seek') {
-      if (now - since > NOCARD) { S.to('around'); at('around'); say('名刺を映すと、絵が動き出します', 6000); if (askTilt() && !looked) look.hidden = false }
+      if (now - since > NOCARD) { S.to('around'); at('around'); told = true; say('名刺を映すと、絵が動き出します', 6000) }
       else if (now - since > 7000) say('少し離して、名刺の全体を入れてください')
     }
   }
@@ -114,17 +124,17 @@ export function arPage() {
     last = now
     if (raw < 300) avg += (raw - avg) * 0.03
     if (avg > 27 && res > 0.6 && S.t > 3) { res -= 0.1; avg = 20 }       // 重い端末では、細かさを少しずつ下げる
-    if (T.on && !tilted) { tilted = true; S.turn(T.R); S.yaw = 0; S.pit = Math.asin(-T.R[2][1]); if (card) card = { o: world(card.o), x: world(card.x), y: world(card.y), n: world(card.n) } }
+    if (T.on && !tilted && S.mode !== 'sea') { tilted = true; const f = T.R[2]; S.turn(T.R); S.yaw = Math.atan2(-f[0], f[2]); S.pit = Math.asin(-f[1]); if (card) card = { o: world(card.o), x: world(card.x), y: world(card.y), n: world(card.n) } }
     follow(dt, now)
-    const f = T.R[2], quiet = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0.5 : 1
-    S.step(dt * quiet, { card, free: T.on, yaw: Math.atan2(-f[0], f[2]), pit: Math.asin(-f[1]) })
+    const f = eye()[2], quiet = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0.5 : 1
+    S.step(dt * quiet, { card, free: tilted, yaw: Math.atan2(-f[0], f[2]), pit: Math.asin(-f[1]) })
     const ease = 1 - Math.exp(-dt * 1.4)
     deep += ((S.mode === 'sea' || S.mode === 'around' ? 1 : 0) - deep) * ease
     shadow += ((S.mode === 'card' && pose ? 1 : 0) - shadow) * (1 - Math.exp(-dt * 5))
     sink.style.opacity = (deep * 0.62).toFixed(3)
     size()
     const w = canvas.clientWidth, h = canvas.clientHeight
-    P?.draw(camera(T.R, stream ? fovOf(video, w, h) : 1, canvas.width, canvas.height), S.mode === 'card' ? card : null, shadow, deep)
+    P?.draw(camera(eye(), stream ? fovOf(video, w, h) : 1, canvas.width, canvas.height), S.mode === 'card' ? card : null, shadow, deep)
   }
   raf = requestAnimationFrame((t) => { last = t; loop(t) })
 
@@ -132,11 +142,6 @@ export function arPage() {
   const leave = (e) => { e?.preventDefault(); toSite() }
   root.querySelectorAll('.ar-site').forEach((a) => a.addEventListener('click', leave))
   $('.ar-again').onclick = () => location.reload()
-  look.onclick = async () => {
-    look.hidden = true
-    looked = true
-    say(await T.ask() ? 'まわりを見わたしてください' : '名刺を映すと、また集まります', 4500)
-  }
 
   if (LINE) {
     // LINEの中の画面ではカメラが開かないことがあるので、いつものブラウザで開き直す
@@ -153,6 +158,9 @@ export function arPage() {
       start.disabled = true
       start.textContent = 'カメラを開いています'
       try {
+        // iPhoneの動きの許可は、押された直後にしか聞けないので先に聞く。断られても、カメラはそのまま使える
+        if (askTilt()) await T.ask()
+        if (dead) return
         stream = await openCamera(video)
         if (dead) return stream.getTracks().forEach((k) => k.stop())
         // 部品の用意が終わる前でも、映像は先に見せる
