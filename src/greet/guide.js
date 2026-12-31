@@ -60,7 +60,8 @@ export function guide({ end, room, solid = [], signal, bar = null, spot = () => 
     const deep = f.front < .99; if (deep) { gb.clearRect(0, 0, back.width, back.height); gb.drawImage(cv, 0, 0); back.style.transform = at; } back.style.opacity = deep ? f.a.toFixed(3) : 0; };
   const hide = () => { cv.style.opacity = back.style.opacity = 0; };
   const snap = () => { const q = goal(); Object.assign(f, { x: q.x, y: q.y, len: q.len, a: 1, front: 1, vx: 0, vy: 0 }); if (home === 'bar') { seat = spot(); f.x = bar().left + seat.x; split = 1; five.forEach((o, k) => Object.assign(o, form(k, seat.w))); lift(perched = seat.key); } else if (split) { split = 0; lift(perched = null); } draw(); };
-  const loop = now => { if (signal.aborted) return; const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; if (home === 'whale' && f.a === 0) { hide(); raf = 0; return; } swim(dt); school(dt); draw(); raf = requestAnimationFrame(loop); };
+  const loop = now => { if (signal.aborted) return; const dt = Math.min(.05, Math.max(.004, (now - last) / 1000 || .016));   // 処理が詰まると、最初のコマの時刻は last より前になることがある。負のまま進めると、魚が遠くへ飛ばされる
+    last = now; if (home === 'whale' && f.a === 0) { hide(); raf = 0; return; } swim(dt); school(dt); draw(); raf = requestAnimationFrame(loop); };
   const wake = () => { if (signal.aborted) return; if (still) { if (home === 'bar' || home === 'end') snap(); else { split = 0; lift(perched = null); hide(); } } else if (!raf) { last = performance.now(); raf = requestAnimationFrame(loop); } };
   read(); addEventListener('resize', () => { read(); rest = null; }, { signal }); document.fonts?.ready.then(() => { if (!signal.aborted) read(); });
   signal.addEventListener('abort', () => { cancelAnimationFrame(raf); cv.remove(); back.remove(); });
