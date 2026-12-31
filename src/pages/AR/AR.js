@@ -5,12 +5,13 @@ import { painter, camera } from '../../ar/paint.js'
 import { canCamera, preload, openCamera, fovOf, track, tilt, askTilt } from '../../ar/eye.js'
 
 // 名刺のQRから開くAR。
-// 最初の画面 → 1回押すと、動きとカメラの許可を続けて聞く → 名刺を映すと、刷られたクジラと魚が動き出す → 名刺から外すと、ひとりでに、見ている人のまわりへ散らばる
+// 最初の画面 → 1回押すと、動きとカメラの許可を続けて聞く → 名刺を映すと、刷られたクジラと魚が動き出す → 名刺から外すか「名刺から解放する」を押すと、見ている人のまわりへ散らばる → 歩くか、画面を押し続けると、魚に近づく
 // カメラを使わない人、使えない人には、ふつうのサイトを出す
 
 const LOST = 1100                    // 名刺が映っているはずなのに見失った時は、この間(ミリ秒)は待つ。一瞬のぶれでは散らばらない
 const AWAY = 260                     // カメラを名刺から外した時は、すぐ散らばり始める
 const SOON = 1500                    // カメラが開いてから、海の画面が消えて部屋が見えるまで。名刺がもう映っていても、ここまでは待つ
+const STEP = 0.75                     // 1歩で進む長さ。名刺の横幅が1で、クジラまではおよそ5
 const NOCARD = 16000                 // 名刺が映らないまま、この時間がたったら、先に泳ぎ始める
 const LINE = /\bLine\//i.test(navigator.userAgent)
 const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent)
@@ -36,6 +37,7 @@ const VIEW = `
   </section>
   <div class="ar-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <p class="ar-hint" role="status"></p>
+  <button class="ar-free" type="button" hidden>名刺から解放する</button>
   <footer class="ar-foot"><b>大野優剛<span> / YuugouOhno</span></b><a class="ar-site" href="/">サイトを見る</a></footer>
 </main>`
 
@@ -49,7 +51,7 @@ export function arPage() {
   document.documentElement.classList.add('ar-page')
   root.innerHTML = VIEW
   const $ = (s) => root.querySelector(s)
-  const main = $('.ar'), video = $('video'), canvas = $('canvas'), sink = $('.ar-sink'), hint = $('.ar-hint'), start = $('.ar-open')
+  const main = $('.ar'), video = $('video'), canvas = $('canvas'), sink = $('.ar-sink'), hint = $('.ar-hint'), free = $('.ar-free'), start = $('.ar-open')
 
   const S = school()
   let P = null
@@ -58,7 +60,8 @@ export function arPage() {
 
   let dead = false, stream = null, stop = null, raf = 0, last = 0, res = 1, avg = 16.7
   let pose = null, held = null, card = null       // pose: 目から見た最新の名刺、held: なめらかにした姿勢、card: 世界の中の名刺
-  let hit = 0, since = 0, opened = 0, deep = 1, shadow = 0, tilted = false, back = 0, told = false, drift = [0, 0, 0]
+  let hit = 0, since = 0, opened = 0, deep = 1, shadow = 0, tilted = false, back = 0, told = 0, drift = [0, 0, 0]
+  let freed = false, steps = 0, ahead = 0, press = 0, push = 0      // freed: ボタンで解放した後、名刺がまだ映っている間。ahead: 歩いた分の、まだ進んでいない長さ
 
   let clear = 0
   const say = (text, ms = 0) => {
@@ -98,7 +101,8 @@ export function arPage() {
       hit = now
     } else held = null
     const mode = S.mode
-    if (mode !== 'sea' && pose && mode !== 'card' && !(mode === 'seek' && now - opened < SOON)) {
+    if (freed && !pose && now - hit > 1500) freed = false       // 名刺から外れたら、次に映した時にまた集まる
+    if (mode !== 'sea' && pose && !freed && mode !== 'card' && !(mode === 'seek' && now - opened < SOON)) {
       S.card = card
       S.to('card')
       at('card')
@@ -106,14 +110,47 @@ export function arPage() {
     } else if (mode === 'card' && !pose && now - hit > (away(now) ? AWAY : S.t < S.lift + 1.5 ? LOST * 2 : LOST)) {
       S.to('around')
       at('around')
-    } else if (mode === 'around' && !told && now - since > 12000) {
-      told = true
+    } else if (mode === 'around' && !told && now - since > 3200) {
+      told = 1
+      say(T.moves ? '歩くか、画面を押し続けると、魚に近づけます' : '画面を押し続けると、魚に近づけます', 6000)
+    } else if (mode === 'around' && told === 1 && !freed && now - since > 18000) {
+      told = 2
       say('名刺を映すと、また集まります', 4500)
     } else if (mode === 'seek') {
-      if (now - since > NOCARD) { S.to('around'); at('around'); told = true; say('名刺を映すと、絵が動き出します', 6000) }
+      if (now - since > NOCARD) { S.to('around'); at('around'); since = now + 3500; say('名刺を映すと、絵が動き出します', 6000) }
       else if (now - since > 7000) say('少し離して、名刺の全体を入れてください')
     }
   }
+
+  // 名刺から解放するボタン。解放した後も名刺が映っていれば、戻すボタンになる
+  const offer = (now) => {
+    const on = S.mode === 'card' ? S.t > S.lift + 2.5 : S.mode === 'around' && freed && now - hit < 700
+    if (free.hidden === on) free.hidden = !on
+    const text = S.mode === 'card' ? '名刺から解放する' : '名刺に戻す'
+    if (on && free.textContent !== text) free.textContent = text
+  }
+  free.onclick = () => {
+    if (S.mode === 'card') { freed = true; S.to('around'); at('around') } else freed = false
+    free.hidden = true
+  }
+
+  // 見ている方へ進む。歩いた時は水平に、画面を押している時は見ている方へそのまま
+  const advance = (dt, now) => {
+    const n = T.steps - steps
+    steps = T.steps
+    if (S.mode !== 'around') { ahead = push = 0; return }
+    ahead = Math.min(ahead + n * STEP, STEP * 3)
+    push += ((press && now - press > 160 ? 1.7 : 0) - push) * (1 - Math.exp(-dt * 5))
+    const z = eye()[2], flat = Math.hypot(z[0], z[2]) || 1, go = ahead * (1 - Math.exp(-dt * 3.4))
+    ahead -= go
+    if (go > 1e-4) S.move([-z[0] / flat * go, 0, -z[2] / flat * go])
+    if (push > 0.01) S.move(z.map((v) => -v * push * dt))
+  }
+  const down = (e) => { if (!e.target.closest('button,a')) press = performance.now() }
+  const up = () => { press = 0 }
+  main.addEventListener('pointerdown', down)
+  main.addEventListener('contextmenu', (e) => { if (S.mode === 'around') e.preventDefault() })
+  for (const k of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(k, up)
 
   const size = () => {
     const d = Math.min(devicePixelRatio || 1, 2) * res, w = Math.round(canvas.clientWidth * d), h = Math.round(canvas.clientHeight * d)
@@ -128,6 +165,8 @@ export function arPage() {
     if (avg > 27 && res > 0.6 && S.t > 3) { res -= 0.1; avg = 20 }       // 重い端末では、細かさを少しずつ下げる
     if (T.on && !tilted && S.mode !== 'sea') { tilted = true; const f = T.R[2]; S.turn(T.R); S.yaw = Math.atan2(-f[0], f[2]); S.pit = Math.asin(-f[1]); if (card) card = { o: world(card.o), x: world(card.x), y: world(card.y), n: world(card.n) } }
     follow(dt, now)
+    offer(now)
+    advance(dt, now)
     const f = eye()[2], quiet = matchMedia('(prefers-reduced-motion:reduce)').matches ? 0.5 : 1
     S.step(dt * quiet, { card, free: tilted, yaw: Math.atan2(-f[0], f[2]), pit: Math.asin(-f[1]) })
     const ease = 1 - Math.exp(-dt * 1.4)
@@ -190,6 +229,7 @@ export function arPage() {
     cancelAnimationFrame(raf)
     clearTimeout(clear)
     document.removeEventListener('visibilitychange', wake)
+    for (const k of ['pointerup', 'pointercancel', 'blur']) window.removeEventListener(k, up)
     T.end()
     stop?.()
     stream?.getTracks().forEach((k) => k.stop())

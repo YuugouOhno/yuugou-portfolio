@@ -1,4 +1,5 @@
-// カメラ、名刺の認識、端末の向き。画面の部品には触らない
+// カメラ、名刺の認識、端末の向き、歩いた歩数。画面の部品には触らない
+import { walk } from './walk.js';
 const TARGET = '/targets/business-card.mind', SHORT = 480;                        // 認識に使う映像の短い辺。小さすぎると名刺を見つけにくくなる
 const { min, max, sin, cos, hypot, PI } = Math;
 export const canCamera = () => !!navigator.mediaDevices?.getUserMedia;
@@ -42,16 +43,18 @@ export async function track(video, cb) {
   return () => { dead = true; clearTimeout(lazy); video.removeEventListener('resize', fit); try { c.dispose(); c.worker?.terminate(); } catch { /* 片付けの途中で止まっても、そのまま進む */ } };
 }
 
-// 端末の向き。R は、カメラの右、上、後ろの3本の軸を、世界の座標で表したもの
+// 端末の向きと歩数。steps は、これまでに歩いた数。R は、カメラの右、上、後ろの3本の軸を、世界の座標で表したもの
 export const askTilt = () => typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';      // iPhone は、押された時にしか聞けない
 export function tilt() {
-  const s = { on: false, R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }; let turn = null;
+  const s = { on: false, steps: 0, moves: false, R: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }; let turn = null;
   const hear = e => { if (e.alpha === null || e.beta === null) return; const d = PI / 180, a = e.alpha * d, b = e.beta * d, g = e.gamma * d, o = -((screen.orientation?.angle ?? window.orientation) || 0) * d;
     // 端末の軸(右、上、手前)を世界の座標(x 東、z 上)で表し、y が上の座標へ移す
     const ca = cos(a), sa = sin(a), cb = cos(b), sb = sin(b), cg = cos(g), sg = sin(g), X = [ca * cg - sa * sb * sg, sa * cg + ca * sb * sg, -cb * sg], Y = [-sa * cb, ca * cb, sb], Z = [ca * sg + sa * sb * cg, sa * sg - ca * sb * cg, cb * cg], up = v => [v[0], v[2], -v[1]], co = cos(o), so = sin(o);
     let R = [X.map((v, i) => v * co + Y[i] * so), X.map((v, i) => -v * so + Y[i] * co), Z].map(up); if (turn === null) turn = -Math.atan2(-R[2][0], R[2][2]);                                       // はじめに向いていた方を正面にする
     const ct = cos(turn), st = sin(turn); s.R = R.map(v => [v[0] * ct - v[2] * st, v[1], v[0] * st + v[2] * ct]); s.on = true; };
-  const listen = () => window.addEventListener('deviceorientation', hear); if (!askTilt()) listen();
+  const pace = walk(), sway = e => { const a = e.acceleration, g = e.accelerationIncludingGravity, r = e.rotationRate; if (!a || a.x === null || !g || g.x === null) return; s.moves = true;
+    const x = g.x - a.x, y = g.y - a.y, z = g.z - a.z, l = hypot(x, y, z) || 1; s.steps += pace((a.x * x + a.y * y + a.z * z) / l, r ? hypot(r.alpha || 0, r.beta || 0, r.gamma || 0) : 0, e.timeStamp / 1000); };
+  const listen = () => { window.addEventListener('deviceorientation', hear); window.addEventListener('devicemotion', sway); }; if (!askTilt()) listen();
   s.ask = async () => { try { if (await DeviceOrientationEvent.requestPermission() !== 'granted') return false; } catch { return false; } listen(); return true; };
-  s.end = () => window.removeEventListener('deviceorientation', hear); return s;
+  s.end = () => { window.removeEventListener('deviceorientation', hear); window.removeEventListener('devicemotion', sway); }; return s;
 }

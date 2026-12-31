@@ -42,8 +42,8 @@ export const SHADE_FS = `#version 300 es
 precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;float k=max(0.,1.-dot(q,q));o=vec4(vec3(.09,.05,.22),1.)*a*k*k;}`;
 // 水の中を漂う粒
 export const DUST_VS = `#version 300 es
-precision highp float;uniform mat4 VP;uniform float px,time,show;uniform vec3 eye;out float a;float h(float n){return fract(sin(n*12.9898)*43758.5453);}
-void main(){float i=float(gl_VertexID);vec3 r=vec3(h(i+.1),h(i+91.7),h(i+37.3)),p=(fract(r+vec3(.012,.008*sin(i),.006)*time)-.5)*vec3(9.,7.,9.);float d=distance(p,eye);a=show*smoothstep(.7,1.6,d)*smoothstep(4.6,3.,d)*(.25+.5*h(i+5.));gl_Position=VP*vec4(p,1.);gl_PointSize=clamp(px*.010*(.6+h(i+9.))/d,1.,14.);}`;
+precision highp float;uniform mat4 VP;uniform float px,time,show;uniform vec3 eye,past;out float a;float h(float n){return fract(sin(n*12.9898)*43758.5453);}
+void main(){float i=float(gl_VertexID);vec3 r=vec3(h(i+.1),h(i+91.7),h(i+37.3)),p=(fract(r+vec3(.012,.008*sin(i),.006)*time+past/vec3(9.,7.,9.))-.5)*vec3(9.,7.,9.);float d=distance(p,eye);a=show*smoothstep(.7,1.6,d)*smoothstep(4.6,3.,d)*(.25+.5*h(i+5.));gl_Position=VP*vec4(p,1.);gl_PointSize=clamp(px*.010*(.6+h(i+9.))/d,1.,14.);}`;
 export const DUST_FS = `#version 300 es
 precision mediump float;in float a;out vec4 o;void main(){vec2 q=gl_PointCoord*2.-1.;float k=max(0.,1.-dot(q,q));o=vec4(.86,.82,1.,1.)*a*k;}`;
 export const MODEL = () => ({ w: DOTS, h: SPECIES, seat: SEAT, data: new Float32Array([0, 1, 2].flatMap(points)) });
@@ -63,7 +63,7 @@ export function painter(canvas, S) {
     const use = q => { gl.useProgram(q.p); gl.uniformMatrix4fv(q.u.VP, false, cam.VP); gl.uniform3fv(q.u.eye, cam.eye); gl.uniform1f(q.u.px, cam.px); return q.u; };
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.disable(gl.DEPTH_TEST);
     if (card && shadow > .01) { const u = use(shade); gl.uniform1f(u.show, shadow); gl.uniform3fv(u.co, card.o); gl.uniform3fv(u.cx, card.x); gl.uniform3fv(u.cy, card.y); gl.uniform3fv(u.cn, card.n); gl.bindVertexArray(all); gl.drawArrays(gl.POINTS, 0, S.N); }
-    if (deep > .01) { const u = use(dust); gl.uniform1f(u.time, S.t); gl.uniform1f(u.show, deep); gl.bindVertexArray(none); gl.drawArrays(gl.POINTS, 0, 420); }
+    if (deep > .01) { const u = use(dust); gl.uniform1f(u.time, S.t); gl.uniform1f(u.show, deep); gl.uniform3fv(u.past, S.past); gl.bindVertexArray(none); gl.drawArrays(gl.POINTS, 0, 420); }
     gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); const u = use(fish); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(u.model, 0); gl.uniform1f(u.deep, deep);
     gl.uniform1f(u.seated, 1); gl.uniform1f(u.dots, SEAT); gl.bindVertexArray(body); gl.drawArraysInstanced(gl.POINTS, 0, SEAT, S.ns);
     gl.uniform1f(u.seated, 0); gl.uniform1f(u.dots, DOTS); gl.bindVertexArray(rest); gl.drawArraysInstanced(gl.POINTS, 0, DOTS, S.nf); gl.bindVertexArray(null);
