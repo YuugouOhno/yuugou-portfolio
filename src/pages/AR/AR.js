@@ -61,7 +61,7 @@ export function arPage() {
   let dead = false, stream = null, stop = null, raf = 0, last = 0, res = 1, avg = 16.7
   let pose = null, held = null, card = null       // pose: 目から見た最新の名刺、held: なめらかにした姿勢、card: 世界の中の名刺
   let hit = 0, since = 0, opened = 0, deep = 1, shadow = 0, tilted = false, back = 0, told = 0, drift = [0, 0, 0]
-  let freed = false, steps = 0, ahead = 0, press = 0, push = 0      // freed: ボタンで解放した後、名刺がまだ映っている間。ahead: 歩いた分の、まだ進んでいない長さ
+  let freed = false, steps = 0, ahead = 0, press = 0, push = 0, moved = -9999      // freed: ボタンで解放した後、名刺がまだ映っている間。ahead: 歩いた分の、まだ進んでいない長さ
 
   let clear = 0
   const say = (text, ms = 0) => {
@@ -143,6 +143,7 @@ export function arPage() {
     push += ((press && now - press > 160 ? 1.7 : 0) - push) * (1 - Math.exp(-dt * 5))
     const z = eye()[2], flat = Math.hypot(z[0], z[2]) || 1, go = ahead * (1 - Math.exp(-dt * 3.4))
     ahead -= go
+    if (n || push > 0.05) moved = now                     // 進んでいる間は、名刺を探すのを休む
     if (go > 1e-4) S.move([-z[0] / flat * go, 0, -z[2] / flat * go])
     if (push > 0.01) S.move(z.map((v) => -v * push * dt))
   }
@@ -209,7 +210,7 @@ export function arPage() {
         at('seek')
         opened = since
         say('QRのある面を、名刺ごと映してください')
-        stop = await track(video, (p) => { pose = p })
+        stop = await track(video, (p) => { pose = p }, (long) => (S.mode !== 'around' ? (long > 9000 ? 90 : 0) : performance.now() - moved < 1400 ? -1 : 160))
         if (dead) return stop()
         since = Math.max(since, performance.now() - 1500)
       } catch (e) {

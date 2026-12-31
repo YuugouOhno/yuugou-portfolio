@@ -29,14 +29,15 @@ const focal = (w, h) => max(w, h) / 2 / Math.tan(31.5 * PI / 180);
 export const fovOf = (video, w, h) => { const W = video.videoWidth || 720, H = video.videoHeight || 1280, seen = h / max(w / W, h / H); return 2 * Math.atan(seen / 2 / focal(W, H)); };
 
 // 名刺を探し続ける。見えている間は pose、見失ったら null を cb に渡す。pose は、目から見た名刺のまん中 o と、3本の向き x, y, n。長さは名刺の横幅が 1
-export async function track(video, cb) {
+// rest は、見つからない間の休み(ミリ秒)を返す。探すたびに画面が少し止まるので、泳ぐ魚を見ている間は間をあける。負の間は探さない
+export async function track(video, cb, rest) {
   const [{ Controller }, file] = await preload(), k = SHORT / min(video.videoWidth, video.videoHeight), even = v => Math.round(v * k / 2) * 2, fit = () => { video.width = even(video.videoWidth); video.height = even(video.videoHeight); }; fit();
   const w = video.width, h = video.height, f = focal(w, h); let dead = false, seen = false, lazy = 0, start = performance.now(), size;
   const c = new Controller({ inputWidth: w, inputHeight: h, maxTrack: 1, warmupTolerance: 2, missTolerance: 5, onUpdate: d => {
     if (dead) return; if (d.type === 'updateMatrix') { const m = d.worldMatrix; seen = !!m; if (!m) return cb(null); const [mw, mh] = size, unit = i => { const l = hypot(m[i], m[i + 1], m[i + 2]) || 1; return [m[i] / l, m[i + 1] / l, m[i + 2] / l]; };
       cb({ o: [0, 1, 2].map(i => (m[i] * mw / 2 + m[4 + i] * mh / 2 + m[12 + i]) / mw), x: unit(0), y: unit(4), n: unit(8) }); }
-    // しばらく見つからない時は、探す回数を落として、熱と電池を抑える
-    else if (d.type === 'processDone' && !seen && !lazy && performance.now() - start > 9000 && !c.trackingStates[0]?.isTracking) { c.stopProcessVideo(); lazy = setTimeout(() => { lazy = 0; if (!dead) c.processVideo(video); }, 90); }
+    // 見つからない間は、探す回数を落として、引っかかりと熱と電池を抑える
+    else if (d.type === 'processDone' && !seen && !lazy && !c.trackingStates[0]?.isTracking) { const ms = rest(performance.now() - start); if (ms) { c.stopProcessVideo(); const go = () => { if (dead) return; if (rest(0) < 0) lazy = setTimeout(go, 200); else { lazy = 0; c.processVideo(video); } }; lazy = setTimeout(go, max(ms, 200 * (ms < 0))); } }
     if (seen) start = performance.now(); } });
   c.projectionTransform = [[f, 0, w / 2], [0, f, h / 2], [0, 0, 1]]; size = c.addImageTargetsFromBuffer(file).dimensions[0]; video.addEventListener('resize', fit);
   await new Promise(r => setTimeout(r, 30)); if (!dead) { c.dummyRun(video); c.processVideo(video); }
