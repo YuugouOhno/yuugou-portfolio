@@ -19,5 +19,7 @@
 @media (min-width:700px){.own{grid-template-columns:repeat(6,1fr)}.own li{grid-column:span 2}.own li:nth-child(-n+2){grid-column:span 3}}
 .read .up{display:block;width:fit-content;margin:36px auto 0;padding:12px 24px;font-weight:700;text-shadow:0 0 6px rgb(22 14 58/.8),0 0 18px rgb(22 14 58/.7)}
 @media (prefers-reduced-motion:reduce){.read .links li a{transition:none}}
+/* 案内の魚。奥の1枚はカードの後ろ、手前の1枚は文字に重ならない所でだけ見える。戻るリンクは、下に来る魚の所まで押せる */
+.guide{position:fixed;left:0;top:0;pointer-events:none;z-index:6;will-change:transform,opacity}.guide.deep{z-index:3}.js .read .up{padding-bottom:86px}.js .read .links{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
 /* プログラムが動く前の一瞬は、文字だけの挨拶を見せない。プログラムが動かない時は、そのまま読める */
 .js #app>.read{visibility:hidden}html:not(.js),html:not(.js) body{overflow:auto}

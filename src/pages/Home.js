@@ -3,7 +3,8 @@ import '../greet/greet.css'
 import { mount } from '../whale/main.js'
 import { page } from '../greet/page.js'
 import { fly } from '../greet/fly.js'
-import { glide, soft } from '../greet/glide.js'
+import { soft } from '../greet/glide.js'
+import { swim } from '../greet/swim.js'
 
 // 挨拶の文章は index.html にある。検索とプログラムなしの表示に、同じものを使う
 const READ = document.querySelector('#app > .read').outerHTML
@@ -22,10 +23,7 @@ export function homePage() {
   app.prepend(under)
   page.el.focus({ preventScroll: true })
   fly(gone.signal)
-  app.querySelector('.up').addEventListener('click', (e) => {
-    e.preventDefault()
-    glide(() => 0, 1500, null, soft)
-  })
+  swim(gone.signal, soft)
   return () => {
     gone.abort()
     end()
