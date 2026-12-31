@@ -58,7 +58,7 @@ export function arPage() {
 
   let dead = false, stream = null, stop = null, raf = 0, last = 0, res = 1, avg = 16.7
   let pose = null, held = null, card = null       // pose: 目から見た最新の名刺、held: なめらかにした姿勢、card: 世界の中の名刺
-  let hit = 0, since = 0, opened = 0, deep = 1, shadow = 0, tilted = false, back = 0, told = false
+  let hit = 0, since = 0, opened = 0, deep = 1, shadow = 0, tilted = false, back = 0, told = false, drift = [0, 0, 0]
 
   let clear = 0
   const say = (text, ms = 0) => {
@@ -79,9 +79,9 @@ export function arPage() {
   const world = (v) => { const [x, y, z] = eye(); return [0, 1, 2].map((i) => x[i] * v[0] + y[i] * v[1] + z[i] * v[2]) }
 
   const local = (v) => eye().map((a) => a[0] * v[0] + a[1] * v[1] + a[2] * v[2])
-  // 最後に見えた名刺の場所が、今の画面の外にあるか
-  const away = () => {
-    const [x, y, z] = local(card.o), w = canvas.clientWidth, h = canvas.clientHeight, t = Math.tan(fovOf(video, w, h) / 2) * -z * 0.88
+  // 最後に見えた名刺が、そのままの速さで動いたとして、今の画面の外にあるか
+  const away = (now) => {
+    const late = Math.min(now - hit, 600) / 1000, [x, y, z] = local(card.o).map((v, i) => v + drift[i] * late), w = canvas.clientWidth, h = canvas.clientHeight, t = Math.tan(fovOf(video, w, h) / 2) * -z * 0.88
     return z > -0.2 || Math.abs(y) > t || Math.abs(x) > t * w / h
   }
 
@@ -91,7 +91,9 @@ export function arPage() {
       if (!held && card && S.mode === 'card') { held = { o: local(card.o), x: local(card.x), y: local(card.y), n: local(card.n) }; back = now }
       const k = held ? 1 - Math.exp(-dt * (now - back < 700 ? 7 + (now - back) / 41 : 24)) : 1, h = held || pose
       const n = unit(mixv(h.n, pose.n, k)), x = less(mixv(h.x, pose.x, k), n)
-      held = { o: mixv(h.o, pose.o, k), n, x, y: cross(n, x) }
+      const o = mixv(h.o, pose.o, k)
+      drift = drift.map((v, i) => v + ((o[i] - h.o[i]) / Math.max(dt, 0.004) - v) * Math.min(1, dt * 14))
+      held = { o, n, x, y: cross(n, x) }
       card = { o: world(held.o), x: world(held.x), y: world(held.y), n: world(held.n) }
       hit = now
     } else held = null
@@ -101,7 +103,7 @@ export function arPage() {
       S.to('card')
       at('card')
       say('')
-    } else if (mode === 'card' && !pose && now - hit > (away() ? AWAY : S.t < S.lift + 1.5 ? LOST * 2 : LOST)) {
+    } else if (mode === 'card' && !pose && now - hit > (away(now) ? AWAY : S.t < S.lift + 1.5 ? LOST * 2 : LOST)) {
       S.to('around')
       at('around')
     } else if (mode === 'around' && !told && now - since > 12000) {
