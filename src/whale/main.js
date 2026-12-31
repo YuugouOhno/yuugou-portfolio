@@ -1,3 +1,4 @@
+import { page } from '../greet/page.js';
 import * as S from './sim.js';
 import { drift } from './drift.js';
 const MAX = 100000, ROOM = Math.ceil(MAX / 512) * 512;
@@ -5,7 +6,7 @@ const still = matchMedia('(prefers-reduced-motion:reduce)').matches, phone = Mat
 const COL = { bg: '#a18af6', ink: '#17122b', mid: '#5a45b8', pale: '#f3efff', hero: '#8dfbe0', word: '#17122b' };
 const SEAS = [{ far: 0, deep: 0, low: '#5a45b8' }, { far: 1, deep: .5, low: '#6a55cc' }, { far: 1, deep: 1, low: '#1c1246' }];  // 背景。無地、群れの海、深い海
 const LEVEL = [85000, 62000, 43000, 29000, 19000, 13000, 7500];                                  // 自動で軽くする段。泳ぎ手の数(8割ほどが魚になる)
-const FAR = 72000, HEROES = 5, NEAR = phone ? [400, 2000, 6000] : [1600, 6000, 24000], DOTS = phone ? [144, 56, 28] : [256, 96, 36];      // ミントの魚の数。寄った時に、近い束から順に細かい粒で描く。その束の数と、1束に足す粒の数(いちばん近い束、次、その次)
+const FAR = 72000, HEROES = 5, NEAR = phone ? [900, 4000, 12000] : [1600, 6000, 24000], DOTS = phone ? [200, 80, 36] : [256, 96, 36];      // ミントの魚の数。寄った時に、近い束から順に細かい粒で描く。その束の数と、1束に足す粒の数(いちばん近い束、次、その次)
 const DET = DOTS[0], CLOSE = NEAR.reduce((a, b) => a + b), TIER = [0, 1, 2], BASE = [0, NEAR[0], NEAR[0] + NEAR[1]];
 const FONT = '"Zen Kaku Gothic New","Hiragino Sans",sans-serif', blend = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
@@ -64,10 +65,10 @@ function start(canvas) {
   // カメラに近い順に、細かい粒を足す束を選ぶ。足せる数から、足す範囲(edge と goal)を先に決める
   const tally = new Int32Array(260); let stamp = 0;
   const pick = () => { if (!st.cam || st.near < .12 || !known) { st.fine = null; return; } const n = Math.min(known, st.packs), r = role.R; tally.fill(0); for (let j = 0; j < n; j++) { const d = away[j]; if (d < 2.59) tally[Math.floor(d * 100)]++; }
-    let sum = 0, g = 0, room = NEAR[0]; const far = [2.56, 2.56, 2.56]; for (let b = 0; b < 256 && g < 3; b++) { sum += tally[b]; while (g < 3 && sum > room * .96) { far[g] = Math.max(b / 100, .05); room += NEAR[++g] || 0; } }
+    let sum = 0, g = 0; const lim = NEAR.map(v => Math.round(v * st.rich)); let room = lim[0]; const far = [2.56, 2.56, 2.56]; for (let b = 0; b < 256 && g < 3; b++) { sum += tally[b]; while (g < 3 && sum > room * .96) { far[g] = Math.max(b / 100, .05); room += lim[++g] || 0; } }
     st.edge = far; if (!st.fine) st.rim = [far[0], far[1], far[2] * .5]; const q = [0, 0, 0]; let k = 0; stamp++;
     for (let j = 0; j < n; j++) { const d = away[j]; if (d > far[2]) continue; const p = j * 4, s = r[p + 1] >> 7, g = d < far[0] ? 0 : d < far[1] ? 1 : 2; if (g < 2 && mark[s] !== stamp) { mark[s] = stamp; if (k < S.CHUNK) seen[k++] = s; }
-      if (q[g] === NEAR[g]) continue; const o = (BASE[g] + q[g]++) * 5; list[o] = r[p]; list[o + 1] = r[p + 1]; list[o + 2] = r[p + 2]; list[o + 3] = r[p + 3]; list[o + 4] = j; }
+      if (q[g] >= lim[g]) continue; const o = (BASE[g] + q[g]++) * 5; list[o] = r[p]; list[o + 1] = r[p + 1]; list[o + 2] = r[p + 2]; list[o + 3] = r[p + 3]; list[o + 4] = j; }
     st.close = k; st.fine = q; gl.bindBuffer(gl.ARRAY_BUFFER, Lb); for (const g of TIER) if (q[g]) gl.bufferSubData(gl.ARRAY_BUFFER, BASE[g] * 20, list, BASE[g] * 5, q[g] * 5); gl.bindBuffer(gl.ARRAY_BUFFER, null); shifts(); };
   // 持ち場の表を、数コマに分けて送る
   let slice = 9; const send = () => { const n = Math.ceil(st.packs / 6), o = slice++ * n, l = Math.min(n, st.packs - o); if (l > 0) { gl.bindBuffer(gl.ARRAY_BUFFER, Rb); gl.bufferSubData(gl.ARRAY_BUFFER, o * 16, role.R, o * 4, l * 4); gl.bindBuffer(gl.ARRAY_BUFFER, null); } };
@@ -80,7 +81,7 @@ function start(canvas) {
       slice = 0; pick(); return; }
     if (frame % 12 === 0 && slice > 5) ask(); };
   const tq = gl.getExtension('EXT_disjoint_timer_query_webgl2');
-  let a = 0, t = 0, frame = 0, q = null, odd = false, size = 0; const st = { near: 0, live: 0, grow: 0, melt: 0, foc: [0, 0, 0, 0], fine: null, close: 0, rim: [.3, .4, .5], edge: [.3, .4, .5], wide: 0, cam: null, dive: 0, veil: 0, twist: [-99, 0], evt: [0, 0, 0, 0], evk: [0, 0, 0, 0], leave: .25, apart: 0, n: 8000, goalN: 8000, dt: 0, size: 1, flow: 0, to: 0, ease: 5, remake: 1, packs: 0, fish: 0, cruise: .8, gpu: 0, travel: 0, wait: 2, intro: 99, back: 0 };
+  let a = 0, t = 0, frame = 0, q = null, odd = false, size = 0; const st = { near: 0, live: 0, grow: 0, melt: 0, foc: [0, 0, 0, 0], fine: null, close: 0, rim: [.3, .4, .5], edge: [.3, .4, .5], wide: 0, cam: null, dive: 0, veil: 0, twist: [-99, 0], evt: [0, 0, 0, 0], evk: [0, 0, 0, 0], leave: .25, apart: 0, n: 8000, goalN: 8000, dt: 0, size: 1, flow: 0, to: 0, ease: 5, remake: 1, packs: 0, fish: 0, cruise: .8, gpu: 0, travel: 0, wait: 2, intro: 99, back: 0, rich: 1 };
   let cast = S.cast(S.CAST.map(c => c.n)); role.want = cast; st.cast = n => { cast = S.cast(n); role.want = cast; };   // 種類ごとの数を変える
   const put = d => { gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, tg); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, 256, gl.RGBA, gl.FLOAT, d.dots); st.line = d.line; };
   // 始まりの字は、開いた時のカメラの向きのまま海の中に残す
@@ -131,13 +132,13 @@ const SCROLL = false;                                                           
 
 // 設定の項目。[名前の印, 画面での呼び方, 1のときの目盛り, 目盛りの上限]
 const DIALS = [['near', 'カメラの近さ', 100, 100], ['hold', 'クジラの形を保つ度合い', 100, 100], ['free', '泳ぎの自由さ', 100, 100], ['leave', '離れる魚の量', 100, 100], ['vary', '大きい魚の割合', 100, 100], ['melt', '粒へのほどけ', 100, 100], ['mix', '分裂と合体の速さ', 100, 400], ['size', '魚の大きさ', 100, 180]];
-const VIEW = `<main class="whale">
+const VIEW = `<div class="whale" id="top">
   <div class="sea">
   <canvas aria-label="魚の群れが集まって、大きなクジラの形で泳いでいる"></canvas>
   <p class="fail" hidden>この端末では群れを動かせませんでした。</p>
   </div>
   <div class="way"></div>
-  <h1 class="name">大野優剛<span> / YuugouOhno</span></h1>
+  <p class="name" aria-hidden="true"><b data-p="k">大野優剛</b><span> <i data-p="s">/</i> <i data-p="y">Yuugou</i><i data-p="o">Ohno</i></span></p>
   <section class="panel" id="panel" aria-label="群れの調整" hidden>
     <fieldset><legend>動き。項目を動かすと、その値で固定します</legend><div class="seg" id="auto"></div></fieldset>
     ${DIALS.map(([k, name, , top]) => `<div class="hold"><label for="${k}">${name} <output id="${k}_v"></output></label><input id="${k}" type="range" min="0" max="${top}"></div>`).join('')}
@@ -150,15 +151,15 @@ const VIEW = `<main class="whale">
     <p class="meter" id="meter" aria-live="off">計測中</p>
   </section>
   <button class="gear" type="button" aria-label="群れの調整" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10.05 4.96L10.27 1.95L13.73 1.95L13.95 4.96L15.60 5.65L17.89 3.67L20.33 6.11L18.35 8.40L19.04 10.05L22.05 10.27L22.05 13.73L19.04 13.95L18.35 15.60L20.33 17.89L17.89 20.33L15.60 18.35L13.95 19.04L13.73 22.05L10.27 22.05L10.05 19.04L8.40 18.35L6.11 20.33L3.67 17.89L5.65 15.60L4.96 13.95L1.95 13.73L1.95 10.27L4.96 10.05L5.65 8.40L3.67 6.11L6.11 3.67L8.40 5.65Z M12 8.6a3.4 3.4 0 1 0 0 6.8a3.4 3.4 0 1 0 0-6.8Z"/></svg></button>
-</main>`;
+</div>`;
 
 let played = false;                                                                              // 名前がほどける始まりは、サイトを開いた時の1回だけ
 // 画面を root に置いて動かす。片付ける関数を返す
 const ease = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export function mount(root) {
+export function mount(root, { skip = false } = {}) {                                                 // skip は、始まりを飛ばしてすぐクジラを出す
   root.innerHTML = VIEW; const $ = s => root.querySelector(s), canvas = $('canvas'), main = $('.whale'), way = $('.way'); main.classList.toggle('fixed', !SCROLL); $('.gear').hidden = !GEAR;
   let w; try { w = start(canvas); } catch (e) { console.warn('whale', e); $('.fail').hidden = false; $('.gear').hidden = true; main.classList.add('plain'); return () => { root.innerHTML = ''; }; }
-  const top = phone ? 3 : 0; let level = top, stuck = 0, was = 1e9, fixed = 0, hold = 1, near = 0, drag = null, mouse = [9, 9], push = 0, last = 0, avg = 16.7, slow = 0, res = 1, dead = false;
+  const top = phone ? 2 : 0; let level = top, stuck = 0, was = 1e9, fixed = 0, hold = 1, near = 0, drag = null, mouse = [9, 9], push = 0, last = 0, avg = 16.7, slow = 0, res = 1, dead = false, dev = 0, capped = 0;
   const setN = () => { const n = fixed || LEVEL[level]; w.goalN = n; if (!w.t || n > w.n || w.t < 1) w.n = n; root.querySelectorAll('#num button').forEach(b => b.setAttribute('aria-pressed', +b.value === fixed)); };
   [[0, '自動'], [27000, '2万'], [68000, '5万'], [100000, '7万']].forEach(([v, t]) => { const b = document.createElement('button'); b.type = 'button'; b.value = v; b.textContent = t; b.onclick = () => { fixed = v; setN(); }; $('#num').append(b); }); setN();
   const sea = v => { w.back = v; main.classList.toggle('deep', v === 2); root.querySelectorAll('#back button').forEach((x, i) => x.setAttribute('aria-pressed', i === v)); };
@@ -203,14 +204,19 @@ export function mount(root) {
     const ray = [0, 1, 2].map(i => cam.x[i] * mouse[0] * h * cam.as + cam.y[i] * mouse[1] * h - cam.z[i]), l = Math.hypot(...ray);
     if (dt) { wander(); push *= Math.exp(-dt * 1.5); w.foc = [...cam.at, ease(.5, .95, near)]; w.step(dt, hold, cam, ray.map(v => v / l), mouse[0] > 2 ? 0 : push * .9 * (1 - .6 * near)); } w.paint(cam); };
   const inked = text => Promise.race([document.fonts.load(`900 100px ${FONT}`, text), new Promise(r => setTimeout(r, 1600))]).catch(() => 0);
-  let ready = still || played || road() > .02; if (!ready) { main.classList.add('opening');
+  let ready = still || played || skip || road() > .02; if (!ready) { main.classList.add('opening');
     inked('大野優剛').then(() => { if (dead) return; size(); const W = canvas.width, H = canvas.height, tall = W / H < .8, s = tall ? Math.min(W * .60, H * .218) * .94 : Math.min(W * .19, H * .5) * .94, d = S.letters([...'大野優剛'].map((ch, i) => ({ ch, s, x: W / 2 + (tall ? 0 : (i - 1.5) * s / .94), y: H / 2 + (tall ? (i - 1.5) * s / .94 - H * .02 : 0) })), W, H, FONT); if (d) w.name(d, S.camera(0, W, H)); else main.classList.remove('opening'); ready = played = true; }); }
   size(); if (still) for (let i = 0; i < 420; i++) w.step(1 / 60, 1, S.camera(0, 9, 5), [0, 0, 1], 0);
-  let tick = 0, raf = 0; const loop = now => { if (dead) return; raf = requestAnimationFrame(loop); if (!ready) { size(); w.blank(); last = now; return; } if (w.intro > 5.2) main.classList.remove('opening'); const raw = now - last; last = now; size();
-    const dt = still ? 0 : Math.min(raw, 40) / 1000; if (raw < 200) avg = avg * .95 + raw * .05; w.timed(() => one(dt));
+  let tick = 0, raf = 0, odd = false; const loop = now => { if (dead) return; raf = requestAnimationFrame(loop); if (!ready) { size(); w.blank(); last = now; return; } if (w.intro > 5.2) main.classList.remove('opening');
+    // スマホで文字を読んでいる間は、奥の群れを2回に1回だけ描いて、熱と電池を抑える。ページが自動で進む間も、文字の動きを先にする
+    const calm = document.documentElement.classList.contains('gliding') || phone && page.y > innerHeight * .8; if (calm && (odd = !odd)) return;
+    const gap = now - last, raw = calm ? gap / 2 : gap; last = now; size();
+    const dt = still ? 0 : Math.min(gap, 40) / 1000; if (raw < 200) { dev = dev * .95 + Math.abs(raw - avg) * .05; avg = avg * .95 + raw * .05; }
+    // 省電力で毎秒30コマに抑えられている時は、減らしても速くならない。軽い場面でもきっちり30コマなら、そうと見なして何も減らさない
+    if (phone && !w.gpu && capped < 90 && w.t > 3 && near < .2) capped = Math.abs(avg - 33.3) < 1.5 && dev < 2.2 ? capped + 1 : 0; w.timed(() => one(dt));
     // 寄った時は面積が重いので細かさを、離れている時は魚の数を下げる。どちらも、見て分からないよう少しずつ変える
     // 省電力や裏にある窓でコマ数そのものが抑えられている時は、減らしても速くならないので、そこで止める
-    slow = w.t > 3 && avg > 19 && stuck < 2 && !(w.gpu && w.gpu < 9 && avg > 25) ? slow + 1 : 0; if (slow > 24 && near > .4 && res > .6 && !(w.gpu && w.gpu < 11)) { res -= .04; slow = 0; } else if (!fixed && slow > 90 && near < .4 && level < LEVEL.length - 1 && w.n === w.goalN && !(w.gpu && w.gpu < 12)) { stuck = avg > was * .92 ? stuck + 1 : 0; was = avg; level++; slow = 0; avg = 16.7; setN(); }
+    slow = w.t > 3 && avg > 19 && stuck < 2 && capped < 90 && !(capped && near < .2) && !(w.gpu && w.gpu < 9 && avg > 25) ? slow + 1 : 0; if (slow > 24 && near >= .12 && w.rich > .45) { w.rich -= .07; slow = 0; } else if (slow > 24 && near > .4 && res > .6 && !(w.gpu && w.gpu < 11)) { res -= .04; slow = 0; } else if (!fixed && slow > 90 && near < .4 && level < LEVEL.length - 1 && w.n === w.goalN && !(w.gpu && w.gpu < 12)) { stuck = avg > was * .92 ? stuck + 1 : 0; was = avg; level++; slow = 0; avg = 16.7; setN(); }
     if (near < .15 && res < 1 && tick % 30 === 0) res = Math.min(1, res + .04);
     if (++tick % 20 === 0) $('#meter').textContent = `毎秒${Math.round(1000 / avg)}コマ\n魚${w.fish.toLocaleString()}匹、粒${(w.dots / 1e4).toFixed(0)}万` + (w.gpu ? `\n計算と描画 ${w.gpu.toFixed(1)}ミリ秒` : ''); };
   raf = requestAnimationFrame(loop);

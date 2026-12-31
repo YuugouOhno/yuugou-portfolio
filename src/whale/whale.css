@@ -31,3 +31,14 @@ html.whale-home,html.whale-home body{overflow:hidden;overscroll-behavior:none}
 .whale.plain .way{height:100vh}
 /* スクロールしない1画面。見えている高さにぴったり合わせ、上下に引っ張っても動かさない */
 .whale.fixed{position:fixed;inset:0;overflow:hidden;overscroll-behavior:none}.whale.fixed .sea{position:absolute;inset:0;height:auto}.whale.fixed .way{position:absolute;inset:0;height:auto;margin:0;touch-action:pinch-zoom}
+/* クジラの下に挨拶が続く。スクロールするのは .page の中だけ。海(.under)は外に置き、スクロールの影響を受けない */
+html.whale-home{height:100%;overflow:hidden;background:#1c1246}html.whale-home body{height:100%;overflow:hidden;background:none}
+.page{position:fixed;inset:0;z-index:4;overflow:hidden auto;overscroll-behavior:none;outline:none}
+.under{position:fixed;inset:0 0 auto;height:100vh;height:100lvh;z-index:0;overflow:hidden}.under .sea{position:absolute;inset:0}.under .fail{position:absolute;inset:40% 0 auto;text-align:center;font-weight:700}.under [hidden]{display:none}.under canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+@media (max-aspect-ratio:4/5){.under .sea::after{content:"";position:absolute;inset:auto 0 0;height:max(150px,22%);background:linear-gradient(transparent,#1c1246 90%);opacity:.85;pointer-events:none;transition:opacity 2.5s}html:has(.whale.opening) .under .sea::after{opacity:0}}
+@media print{html.whale-home,html.whale-home body{height:auto;overflow:visible}.page{position:static;overflow:visible}}
+.whale.fixed{position:relative;inset:auto;height:100vh;height:100svh;overflow:visible;touch-action:auto}
+.whale.fixed .way{position:absolute;inset:0;height:auto;margin:0;touch-action:pan-y pinch-zoom}html.at-top .whale.fixed .way{touch-action:pinch-zoom}
+.whale.fixed .name{position:absolute;left:0;right:0;text-align:center}.whale.deep,.whale.deep.opening{background:none;box-shadow:none}
+.whale .name b,.whale .name i{display:inline-block;font:inherit;line-height:inherit}
+@media (max-width:560px){.whale.fixed .name{font-size:calc((100vw - 36px)/10.9)}}
