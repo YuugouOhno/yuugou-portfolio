@@ -39,6 +39,7 @@ html.whale-home{height:100%;overflow:hidden;background:#1c1246}html.whale-home b
 @media print{html.whale-home,html.whale-home body{height:auto;overflow:visible}.page{position:static;overflow:visible}}
 .whale.fixed{position:relative;inset:auto;height:100vh;height:100svh;overflow:visible;touch-action:auto}
 .whale.fixed .way{position:absolute;inset:0;height:auto;margin:0;touch-action:pan-y pinch-zoom}html.at-top .whale.fixed .way{touch-action:pinch-zoom}
-.whale.fixed .name{position:absolute;left:0;right:0;text-align:center}.whale.deep,.whale.deep.opening{background:none;box-shadow:none}
+/* 名前は左下。カードの位置とは関係なく決め、ここから下のカードへ移る */
+.whale.fixed .name{position:absolute}.whale.deep,.whale.deep.opening{background:none;box-shadow:none}
 .whale .name b,.whale .name i{display:inline-block;font:inherit;line-height:inherit}
 @media (max-width:560px){.whale.fixed .name{font-size:calc((100vw - 36px)/10.9)}}
