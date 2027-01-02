@@ -13,7 +13,7 @@ export function fly(signal) {
   const still = matchMedia('(prefers-reduced-motion:reduce)').matches, name = card.querySelector('.me'), kana = card.querySelector('.kana');
   const layer = document.createElement('div'); layer.className = 'fly'; layer.setAttribute('aria-hidden', 'true'); page.el.append(layer);
   const parts = [...card.querySelectorAll('[data-p]')].map(to => { const k = to.dataset.p, el = document.createElement('span'); el.textContent = to.textContent; layer.append(el); return { k, el, to, from: from.querySelector(`[data-p="${k}"]`) }; });
-  let plan = null, ready = false, way = 1, was = page.y, settle = () => {};
+  let plan = null, ready = false, late = false, way = 1, was = page.y, settle = () => {};
   // カードの上の端が画面の上に来る所。カードが画面より小さい時は、上下の真ん中に来る所
   const land = () => { const r = card.getBoundingClientRect(); return Math.round(r.top + page.y - Math.max(16, (innerHeight - r.height) / 2)); };
   const measure = () => {
@@ -21,10 +21,13 @@ export function fly(signal) {
     for (const q of parts) { const c = getComputedStyle(q.to), b = size(q.to), a = q.from ? size(q.from) : b, big = Math.max(a, b);   // 大きい方で描いておき、縮めるだけにする。動く間に字を描き直さない
       Object.assign(q.el.style, { fontSize: big + 'px', fontWeight: c.fontWeight, lineHeight: 1.2, color: c.color }); q.b = { ...box(q.to.getBoundingClientRect()), s: b / big }; q.a = q.from ? { ...box(q.from.getBoundingClientRect()), s: a / big } : q.b; }
     plan = { land: land() }; };
-  const draw = () => { if (still) return;
-    // 始まりの途中で下へ送った時は飛ばさない。いちばん上に戻って名前が見えたら、次から飛ぶ
-    if (!ready) { if (page.y > 4 || whale.classList.contains('opening')) return; ready = true; }
-    if (!plan) measure(); const p = Math.min(1, Math.max(0, page.y / plan.land)), on = p > 0 && p < 1; root.classList.toggle('flying', on); from.style.visibility = p >= 1 ? 'hidden' : ''; if (!on) return;
+  const draw = () => { if (!plan) measure(); const y = page.y;
+    // 動きを減らす設定では飛ばさず、どちらか1つの名前だけを出す。入れ替わるのは、半分まで送った所
+    if (still) { const low = y >= plan.land / 2; from.style.visibility = low ? 'hidden' : ''; name.style.opacity = kana.style.opacity = low ? '' : 0; return; }
+    // 始まりの途中で下へ送った時は、カードの名前だけを出す。始まりが終わり、いちばん上かカードに着いたら、次から飛ぶ
+    if (!ready) { const open = whale.classList.contains('opening'), top = y <= 4; from.style.visibility = top ? '' : 'hidden'; if (open || !top && y < plan.land - 3) { late ||= !open && !top; return; }
+      ready = true; if (late && top) from.animate?.([{ opacity: 0 }, { opacity: 1 }], 700); }
+    const p = Math.min(1, Math.max(0, y / plan.land)), on = p > 0 && p < 1; root.classList.toggle('flying', on); from.style.visibility = p >= 1 ? 'hidden' : ''; if (!on) return;
     for (const q of parts) { const go = d => ease((p * 1.06 - d) / (.98 - d)), u = go(LATE[q.k] || 0), X = q.a.x + (q.b.x - q.a.x) * go(SIDE[q.k] || LATE[q.k] || 0), Y = q.a.y + (q.b.y - q.a.y) * u, s = q.a.s + (q.b.s - q.a.s) * u;
       q.el.style.transform = `translate3d(${X.toFixed(2)}px,${Y.toFixed(2)}px,0) translateY(-50%) scale(${s.toFixed(4)})`; q.el.style.opacity = q.k === 'h' ? ease((p - .5) / .4) : q.k === 's' ? Math.min(1, Math.max(0, 1 - u * 5, u * 5 - 4)) : 1; } };
   addEventListener('glide', draw, { signal }); page.el.addEventListener('scroll', () => { const y = page.y; if (y !== was) way = Math.sign(y - was); was = y; if (!gliding()) draw(); root.classList.toggle('at-top', y < 3); settle(); }, { passive: true, signal }); root.classList.toggle('at-top', page.y < 3);
