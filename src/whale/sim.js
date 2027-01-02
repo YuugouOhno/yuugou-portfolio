@@ -90,7 +90,7 @@ layout(location=3) in vec4 T0; // 始まりで行く先。xyz: 体の中の場�
 uniform float opens;uniform vec4 arc[8],home[8];uniform vec3 goal[8]; // goal: 字の中での、その群れのまん中。 始まりの群れ。arc: 回り込む向きと、泳ぎ始める時刻。home: 列を作る場所と、体に入るまでの秒数
 uniform sampler2D grid,cnt;uniform float time,dt,hold,rho0;uniform vec4 want;uniform float cdf[17];uniform vec3 ro,rd;uniform float push,flow,live;uniform vec4 foc; // live: 自由に動き回っている魚の割合。残りは形をきれいに作って泳ぐ。foc: カメラが寄っている所と、そこをほどく強さ
 out vec4 oP;out vec4 oV;${BODY}${GRID}${NOISE}${NAME}${TURNS}
-${STREAM}uniform vec4 evt,evk;uniform float leave;uniform vec3 mid_,cz; // evt: 離れる所の中心と広さ。evk: 帯の番号、離れる強さ、入る強さ、入ってくる場所
+${STREAM}uniform vec4 evt,evk,evi;uniform float leave;uniform vec3 mid_,cz; // evt: 離れる所の中心と広さ。evk: 帯の番号、離れる強さ。evi: 入ってくる時の、1つ目の帯の番号、始まりの時刻、前後の場所、2つ目の帯の番号
 vec4 slice(vec2 xy,int z){z=clamp(z,0,GN.z-1);vec2 o=vec2(z%GC.x,z/GC.x)*vec2(GN.xy);xy=clamp(xy,vec2(.5),vec2(GN.xy)-.5);return textureLod(grid,(o+xy)/vec2(GN.xy*GC),0.);}
 vec4 cell(vec3 c){float z=c.z-.5;int i=int(floor(z));return mix(slice(c.xy,i),slice(c.xy,i+1),z-floor(z));}
 vec3 cn(int k){return texelFetch(cnt,ivec2(k,0),0).rgb+texelFetch(cnt,ivec2(k,1),0).rgb+texelFetch(cnt,ivec2(k,2),0).rgb+texelFetch(cnt,ivec2(k,3),0).rgb;}
@@ -117,9 +117,17 @@ void main(){
   // 奥の群れと行き来する魚。5 帯へ向かう、6 見えない所で待つ、7 帯から来る。小数部に、帯の番号と、その段の進み具合を持つ
   if(part>4){float q=fract(V.w)*22.5,k=floor(q),life=q-k,edge,drift;vec3 off=(S.zxy-.5)*vec3(1.2,.8,.8);vec3 fl=abc(p*1.3+vec3(0.,time*.2,S.y))*.10;float go=float(part);
     if(part==5){life+=dt/(8.+2.5*S.x);vec3 to=bandAt(k,p.x-.5,cz,mid_,edge,drift)+off*vec3(0.,1.,1.)-p;float d=length(to),n=smoothstep(1.8,.2,d);vec3 w=mix(to/max(d,.1)*(.75+.95*S.y*S.y+.25*S.z)+fl,vec3(-drift,0.,0.)+to*.7,n);v+=(w-v)*min(1.,dt*1.5);p+=v*dt;if(edge<.05)life+=dt*.6;if(life>=.985){go=6.;life=0.;}}
-    else if(part==6){life=0.;if(evk.z>0.&&h31(vec3(S.x*91.,S.y*57.,floor(time*20.)))<dt*evk.z){go=7.;k=evk.x;p=bandAt(k,evk.w+(S.x-.5)*2.6,cz,mid_,edge,drift)+off;v=vec3(-drift,0.,0.);}}
-    else{life=min(life+dt*.20,.98);bandAt(k,p.x,cz,mid_,edge,drift);vec3 to=vec3((S.y-.45)*1.3,0.,0.)-p;float d=length(to),a=smoothstep(.18,.32,life-.58*S.w);vec3 w=mix(vec3(-drift,0.,0.),to/max(d,.1)*(1.10+.30*S.z)+cross(to/max(d,.1),vec3(0.,.35,.6)-S.xyz*.3)*.35+fl,a);v+=(w-v)*min(1.,dt*1.3);p+=v*dt;
-      if(d<1.9&&sdf(p,0,time)<.34){oP=vec4(p,P.w);oV=vec4(v,.40);return;}}
+    // 入ってくる魚は、5つの小さな列に分かれる。列ごとに1.3秒ずつ遅れて、2つの帯の中に現れる。fw: 列の番号、lag: 列の中の順番(0 が先頭)
+    else{float fw=floor(S.w*5.),lag=fract(S.w*5.);vec4 hw=h4(fw*5.3+floor(S.w*5.)+2.7);
+    if(part==6){life=0.;float since=time-evi.y-fw*1.3;if(evi.y>0.&&since>0.&&since<1.2&&h31(vec3(S.x*91.,S.y*57.,floor(time*20.)))<dt*6.){go=7.;k=fw==1.||fw==3.?evi.w:evi.x;float l=1.-2.*lag+(S.x+S.y+S.z-1.5)*.55;
+      p=bandAt(k,evi.z+(hw.x-.5)*1.8+l*1.15,cz,mid_,edge,drift)+(S.zxy-.5)*vec3(.5,.75,.75)*sqrt(clamp(1.-l*l,.10,1.))+vec3(0.,hw.yz-.5)*.7;v=vec3(-drift,0.,0.);}}
+    // 帯と一緒に流れながら現れ、先頭から順に帯を離れる。クジラのまわりを回り込みながら近づき、近くでは体に沿う速さまでゆるめる
+    else{life=min(life+dt*.06,.98);bandAt(k,p.x,cz,mid_,edge,drift);vec3 to=p-vec3(clamp(p.x,-.70,.60),0.,0.);float d=length(to);vec3 e=to/max(d,.1),tg=cross(vec3(1.,0.,0.),e);tg/=max(length(tg),.2);if(hw.w>.5)tg=-tg;
+      float a=smoothstep(0.,.14,life-.05-.12*lag),in_=mix(.34,1.02+.18*S.y,smoothstep(.30,1.9,d)),round_=mix(.10,.50,smoothstep(5.4,1.4,d))*mix(.75,1.,smoothstep(.4,1.,d))*(.78+.44*S.z)+.16*sin(time*.9+lag*4.5+fw*2.);
+      in_+=round_*round_/(1.2*max(d,.4));                                // 回り続けて外に残らないよう、曲がる分だけ内へ寄せる
+      vec3 w=-e*in_+tg*round_+vec3(clamp((clamp((hw.y-.55)*1.1+(S.y+S.x-1.)*.7,-.85,.60)-p.x)*.42,-.42,.42)+.20*smoothstep(2.2,.5,d),0.,0.)+fl*1.3;
+      w=mix(vec3(-drift,0.,0.)+fl*.3,w,a);vec3 pd=p-ro;float ex=length(pd);w+=pd/max(ex,1e-3)*1.2*exp(-ex*ex/.35);v+=(w-v)*min(1.,dt*1.2);p+=v*dt;
+      if(d<1.9&&sdf(p,0,time)<.34){oP=vec4(p,P.w);oV=vec4(v,.40);return;}}}
     oP=vec4(p,mod(P.w,32.)+32.*split(P.w,0.,h31(S.xyz*311.+floor(time*60.)*.13)));oV=vec4(v,go+(k+clamp(life,.02,.985))/22.5);return;}
   bool core=part==4;if(core)part=0;float away=fract(V.w); // 4は胴の中心を後ろへ戻る魚
   float dice=h31(S.xyz*517.+floor(time*12.)*.37);
@@ -263,7 +271,7 @@ struct Seat{vec3 p,d,u,w;vec4 S;float tone,sh,core,out_,go,home,j;int id,kd,sl,s
 struct Look{vec3 p,c;float a,e;};
 Seat seatOf(float code){int c=int(code),k=c>>7,kd=(c>>5)&3;Seat f;f.id=k;f.kd=kd;f.sl=c&31;vec4 P=at(tp,k),V=at(tv,k);f.p=P.xyz;f.S=h4(float(k)+.5);f.home=floor(P.w/32.)/255.;f.tone=fract(P.w);f.sh=mod(floor(P.w),32.)/31.;f.core=step(4.,V.w)*step(V.w,4.9999);
   // 奥と行き来する魚。離れるほど奥の群れの大きさと色に近づき、合流したら溶けて消える
-  f.go=1.;f.out_=0.;if(V.w>=5.){float l=fract(fract(V.w)*22.5),st=floor(V.w);f.out_=smoothstep(1.3,4.2,length(P.xyz));f.go=(st<5.5?1.-smoothstep(.80,.97,l):st<6.5?0.:smoothstep(.0,.20,l))*mix(1.,mix(2.2,1.15,grow),f.out_);}
+  f.go=1.;f.out_=0.;if(V.w>=5.){float l=fract(fract(V.w)*22.5),st=floor(V.w);f.out_=smoothstep(1.3,4.2,length(P.xyz));f.go=(st<5.5?1.-smoothstep(.80,.97,l):st<6.5?0.:smoothstep(.0,.11,l))*mix(1.,mix(2.2,1.15,grow),f.out_);}
   f.d=normalize(V.xyz+vec3(cruise,0.,0.));f.w=normalize(cross(f.d,vec3(0.,1.,.02)));f.u=cross(f.w,f.d);float j=f.home,r=f.S.x;
   // 種類: 0 いわし、1 たい、2 まぐろ、3 マンタ、4 ホホジロザメ、5 かじき、6 たちうお、7 まんぼう、8 とびうお、9 シュモクザメ、10 ジンベエザメ、11 オナガザメ、12 イルカ、13 ウツボ
   int sp=kd==3?(${kin(3)}):kd==2?(${kin(2)}):kd==1?(${kin(1)}):0;if(k>=${ONLY}&&k<${ONLY + SEATS.length}&&kd>1){int q=k-${ONLY};bool idle=true;${LONES.map((i, e) => { const at = CAST[i].at, l = SEATS.map((v, j) => [v, j]).filter(([v]) => v[0] === at), run = l.filter(([, j]) => j > 3), a = run[0][1], first = run[0][0][1]; return `{int m=q>=${a}&&q<${a + run.length}?q-${a - first}:${l.filter(([, j]) => j < 4).map(([v, j]) => `q==${j}?${v[1]}:`).join('')}999;if(float(m)<lone[${e}]){sp=${at};idle=false;}}`; }).join('')}if(idle)j=1.;}f.sp=sp;f.j=kd==0?0.:j;return f;}
